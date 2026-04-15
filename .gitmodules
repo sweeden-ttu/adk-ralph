@@ -1,0 +1,3 @@
+[submodule "rig"]
+	path = rig
+	url = https://github.com/0xPlaygrounds/rig.git
