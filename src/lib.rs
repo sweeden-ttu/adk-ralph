@@ -55,61 +55,83 @@ pub mod tools;
 // Re-export main types for convenience
 pub use error::{RalphError, Result};
 pub use models::{
+    // PRD types
+    AcceptanceCriterion,
     // Config types
     AgentModelConfig,
+    // Design types
+    Component,
+    DEFAULT_HF_MODEL,
+    DEFAULT_HF_OPENAI_BASE_URL,
     DebugLevel,
-    ModelConfig,
-    RalphConfig,
-    RalphConfigBuilder,
-    TelemetryConfig,
-    ValidationError,
+    DEFAULT_LMSTUDIO_MODEL,
+    DEFAULT_LMSTUDIO_OPENAI_BASE_URL,
+    DEFAULT_OLLAMA_HOST,
+    DEFAULT_OLLAMA_MODEL,
+    DesignDocument,
+    FileStructure,
     MAX_ITERATIONS_LIMIT,
     MAX_RETRIES_LIMIT,
     MAX_TOKENS_LIMIT,
-    SUPPORTED_PROVIDERS,
-    // PRD types
-    AcceptanceCriterion,
-    PrdDocument,
-    PrdStats,
-    UserStory,
-    // Design types
-    Component,
-    DesignDocument,
-    FileStructure,
-    TechnologyStack,
+    ModelConfig,
     // Task types
     Phase,
-    Sprint,
-    Task,
-    TaskList,
-    TaskStatus,
+    PrdDocument,
+    PrdStats,
     // Progress types
     ProgressEntry,
     ProgressLog,
     ProgressSummary,
+    RalphConfig,
+    RalphConfigBuilder,
+    ResourceGovernanceConfig,
+    SUPPORTED_PROVIDERS,
+    Sprint,
+    Task,
+    TaskList,
+    TaskStatus,
+    TechnologyStack,
+    TelemetryConfig,
     TestResults,
+    UserStory,
+    ValidationError,
 };
 
 // Re-export tools
 pub use tools::{
-    // Core tools
-    FileTool, GitTool, ProgressTool, TaskTool, TestTool,
     // Interactive mode tools
-    AddFeatureMode, AddFeatureTool, GetTimeTool, Language, RunPipelineTool, RunProjectTool,
-    SearchResult, WebSearchTool,
+    AddFeatureMode,
+    AddFeatureTool,
+    // Core tools
+    FileTool,
+    GetTimeTool,
+    GitTool,
+    Language,
+    ProgressTool,
+    RunPipelineTool,
+    RunProjectTool,
+    SearchResult,
+    TaskTool,
+    TestTool,
+    WebSearchTool,
 };
 
 // Re-export agents
 pub use agents::{
+    AgentEmbeddingRecord, AgentEmbeddingSnapshot, AgentEmbeddingStore, AgentIoEvent,
     ArchitectAgent, AssetLibrary, AssetRecord, AssetsManagerDataAnalystAgent, CompletionStatus,
-    PrdAgent, PrdAgentBuilder, PrdResult, RalphLoopAgent, RalphLoopAgentBuilder,
+    PostEventAction, PrdAgent, PrdAgentBuilder, PrdResult, RalphLoopAgent, RalphLoopAgentBuilder,
+    ResourceAwareAgent,
 };
 
 // Re-export orchestrator
 pub use orchestrator::{OrchestratorBuilder, OrchestratorState, PipelinePhase, RalphOrchestrator};
 
 // Re-export interactive mode
-pub use interactive::{InteractiveRepl, InteractiveReplBuilder, Message, OrchestratorAgent, OrchestratorAgentBuilder, ProjectContext, Session, REQUIRED_TOOLS};
+pub use interactive::{
+    InteractiveRepl, InteractiveReplBuilder, Message, OrchestratorAgent, OrchestratorAgentBuilder,
+    ProjectContext, REQUIRED_TOOLS, Session,
+};
 
 // Re-export output
 pub use output::{RalphOutput, process_event_part};

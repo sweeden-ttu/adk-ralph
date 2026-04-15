@@ -72,6 +72,10 @@ pub enum RalphError {
     /// Generic internal error
     #[error("Internal error: {0}")]
     Internal(String),
+
+    /// Session token budget or resource limit exceeded
+    #[error("Resource budget: {0}")]
+    ResourceBudget(String),
 }
 
 impl RalphError {

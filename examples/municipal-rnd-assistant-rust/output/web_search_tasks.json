@@ -1,0 +1,134 @@
+[
+  {
+    "id": "web-000",
+    "candidate_slug": "beverly_ann_williams",
+    "query": "\"Beverly Ann Williams\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-001",
+    "candidate_slug": "c_cochran",
+    "query": "\"C. Cochran\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-002",
+    "candidate_slug": "charles_chuck_kimble",
+    "query": "\"Charles “Chuck” Kimble\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-003",
+    "candidate_slug": "chet_southworth",
+    "query": "\"Chet Southworth\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-004",
+    "candidate_slug": "christy_wilbanks",
+    "query": "\"Christy Wilbanks\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-005",
+    "candidate_slug": "david_bass",
+    "query": "\"David Bass\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-006",
+    "candidate_slug": "debbie_nash-king",
+    "query": "\"Debbie Nash-King\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-007",
+    "candidate_slug": "delsina_west",
+    "query": "\"Delsina West\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-008",
+    "candidate_slug": "dominic_quoc_vo",
+    "query": "\"Dominic Quoc Vo\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-009",
+    "candidate_slug": "john_crow_miller",
+    "query": "\"John \"Crow\" Miller\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-010",
+    "candidate_slug": "jose_segarra",
+    "query": "\"Jose Segarra\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-011",
+    "candidate_slug": "joseph_solomon",
+    "query": "\"Joseph Solomon\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-012",
+    "candidate_slug": "kelese_richardson",
+    "query": "\"Kelese Richardson\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-013",
+    "candidate_slug": "macaire_mac_morrissey",
+    "query": "\"Macaire \"Mac\" Morrissey\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-014",
+    "candidate_slug": "mellisa_brown",
+    "query": "\"Mellisa Brown\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-015",
+    "candidate_slug": "myrna_malic-banzon",
+    "query": "\"Myrna Malic-Banzon\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-016",
+    "candidate_slug": "nicholas_guajardo",
+    "query": "\"Nicholas Guajardo\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-017",
+    "candidate_slug": "olayinka_adelusi",
+    "query": "\"Olayinka Adelusi\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-018",
+    "candidate_slug": "riakos_rock_adams",
+    "query": "\"Riakos ‘Rock’ Adams\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-019",
+    "candidate_slug": "shavonn_hull",
+    "query": "\"Shavonn Hull\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-020",
+    "candidate_slug": "sue_neesy_croft",
+    "query": "\"Sue “Neesy” Croft\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  },
+  {
+    "id": "web-021",
+    "candidate_slug": "terry_mustapher",
+    "query": "\"Terry Mustapher\" Uncategorized site:killeentexas.gov OR site:bellcountytx.com",
+    "purpose": "Validate candidate information against city and county records."
+  }
+]

@@ -1,0 +1,1 @@
+{"event.name":"gen_ai.client.inference.operation.details","gen_ai.operation.name":"invoke_agent","gen_ai.provider.name":"ibm.watsonx.ai","gen_ai.request.model":"unrestricted-knowledge-will-not-refuse-15b","gen_ai.response.model":"unrestricted-knowledge-will-not-refuse-15b","server.address":"localhost","server.port":1234}

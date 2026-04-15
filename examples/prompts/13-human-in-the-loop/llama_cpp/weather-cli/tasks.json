@@ -1,0 +1,27 @@
+{
+  "project": "human-in-the-loop",
+  "language": "javascript",
+  "phases": [],
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "Create the Troubleshooting Guide",
+      "description": "Implement the guide based on the identified issue and potential resolutions. This may include screenshots, step-by-step instructions, and links to relevant resources.",
+      "priority": 1,
+      "status": "pending",
+      "dependencies": [],
+      "user_story_id": "id1",
+      "estimated_complexity": "low",
+      "files_created": [
+        "public/troubleshooting.html"
+      ],
+      "files_modified": [],
+      "commit_hash": null,
+      "attempts": 0,
+      "notes": ""
+    }
+  ],
+  "version": "1.0",
+  "created_at": "2026-03-30T20:10:59.805755+00:00",
+  "updated_at": null
+}

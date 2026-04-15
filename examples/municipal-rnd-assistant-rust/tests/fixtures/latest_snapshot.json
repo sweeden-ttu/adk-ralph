@@ -1,0 +1,22 @@
+{
+  "candidates": [
+    {
+      "name": "Alice Example",
+      "slug": "alice_example",
+      "office": "Mayor",
+      "first_seen_election": "May 2, 2026 General Election"
+    },
+    {
+      "name": "Bob Example",
+      "slug": "bob_example",
+      "office": "Councilmember At-Large",
+      "first_seen_election": "May 2, 2026 General Election"
+    },
+    {
+      "name": "Legacy Person",
+      "slug": "legacy_person",
+      "office": "Councilmember District 3",
+      "first_seen_election": "May 3, 2025 Election"
+    }
+  ]
+}

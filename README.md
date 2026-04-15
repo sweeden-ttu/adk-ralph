@@ -13,7 +13,7 @@ Ralph is a multi-agent autonomous development system that transforms a user's id
 - **Priority-Based Task Selection**: Implements highest priority tasks first with dependency checking
 - **Progress Tracking**: Append-only progress log captures learnings and gotchas
 - **Test-Before-Commit**: Only commits code that passes tests
-- **Multi-Provider LLM Support**: Anthropic, OpenAI, Gemini, Ollama
+- **Multi-Provider LLM Support**: Anthropic, OpenAI, Gemini, Ollama, Hugging Face Inference Provider
 - **Multi-Language Support**: Rust, Python, TypeScript, Go, Java
 - **Telemetry Integration**: Full observability with OpenTelemetry
 
@@ -91,7 +91,7 @@ All agents are fully configurable — see [Configuration](#configuration) for pe
 Ralph is built on the [adk-rust](https://crates.io/crates/adk-rust) framework, using its unified crate with feature flags:
 
 - **Core**: `Agent`, `Content`, `Part` traits for agent abstraction
-- **Models**: Provider clients for Anthropic, OpenAI, Gemini, Ollama
+- **Models**: Provider clients for Anthropic, OpenAI-compatible endpoints, Gemini, Ollama
 - **Runner**: Agent execution with session management
 - **Sessions**: `InMemorySessionService` for session state
 - **Telemetry**: OpenTelemetry integration for tracing and metrics
@@ -109,7 +109,7 @@ Ralph is built on the [adk-rust](https://crates.io/crates/adk-rust) framework, u
 | **RunPipelineTool** | Pipeline execution | run full or partial pipeline |
 | **RunProjectTool** | Project execution | build, run, test with language detection |
 | **GetTimeTool** | Time utilities | current time for progress entries |
-| **WebSearchTool** | Web search | search for documentation and solutions |
+| **WebSearchTool** | Web search | Brave (`BRAVE_SEARCH_API_KEY`) or SerpAPI (`SERPAPI_API_KEY`); disabled without keys |
 
 ## Installation
 
@@ -168,6 +168,8 @@ ralph config                      # Validate current configuration
 ralph -d verbose <prompt>         # Verbose output with tool calls
 ralph -d debug <prompt>           # Full debug output
 ralph -p /path/to/project <prompt> # Override project output directory
+ralph --provider ollama <prompt>  # Override provider for all agents
+ralph --provider lmstudio <prompt> # Use LM Studio (localhost:1234)
 ```
 
 ## Configuration
@@ -183,6 +185,7 @@ Set at least one API key based on your chosen provider:
 | `GEMINI_API_KEY` | Google Gemini API key (default provider) |
 | `ANTHROPIC_API_KEY` | Anthropic API key for Claude models |
 | `OPENAI_API_KEY` | OpenAI API key for GPT models |
+| `HF_TOKEN` | Token for Hugging Face inference wrapper (when using `hugging-face-inference-provider`) |
 
 ### Per-Agent Model Configuration
 
@@ -200,7 +203,13 @@ Each agent can use a different model and provider:
 | `RALPH_LOOP_MODEL` | `gemini-2.5-flash` | Model for Ralph Loop Agent |
 | `RALPH_LOOP_THINKING` | `false` | Enable thinking mode |
 
-**Supported Providers**: `anthropic`, `openai`, `gemini`, `ollama`
+**Supported Providers**: `anthropic`, `openai`, `gemini`, `ollama`, `lmstudio`, `hugging-face-inference-provider`
+
+For `hugging-face-inference-provider`, Ralph uses an OpenAI-compatible local wrapper (such as a
+`llama-cli`/Transformers bridge):
+
+- `HF_INFERENCE_OPENAI_BASE_URL` (default: `http://localhost:8080/v1`)
+- `HF_INFERENCE_USERNAME` (required when model name is not already `owner/model`)
 
 ### Current Model Names (Feb 2026)
 
@@ -209,6 +218,17 @@ Each agent can use a different model and provider:
 | Gemini | `gemini-2.5-pro`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-3-pro-preview`, `gemini-3-flash-preview` |
 | Anthropic | `claude-opus-4-6`, `claude-sonnet-4-5-20250929`, `claude-haiku-4-5-20251001`, `claude-sonnet-4-20250514` |
 | OpenAI | `gpt-5.2`, `gpt-5.1`, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-4.1`, `o3`, `o4-mini` |
+
+### Convenience / Local Provider Settings
+
+| Variable | Description |
+|----------|-------------|
+| `RALPH_MODEL_PROVIDER` | Set all agents to the same provider |
+| `RALPH_LOCAL_MODEL` | Set model name for all three agents (ideal for local presets) |
+| `RALPH_MODEL_NAME` | Set loop agent model; when a local provider is active (`ollama`/`lmstudio`), applies to all agents |
+| `OLLAMA_HOST` | Ollama server URL (default: `http://localhost:11434`) |
+| `LM_STUDIO_OPENAI_BASE_URL` | LM Studio endpoint (default: `http://localhost:1234/v1`) |
+| `LM_STUDIO_API_KEY` | LM Studio API key (default: `lm-studio`) |
 
 ### Execution Settings
 
@@ -278,13 +298,33 @@ export RALPH_LOOP_MODEL=gpt-5-mini
 #### Local Ollama (No API costs)
 
 ```bash
+# Shorthand: all agents use the same local model
+RALPH_MODEL_PROVIDER=ollama RALPH_LOCAL_MODEL=granite4:3b ralph "Build a calculator"
+
+# Or via CLI flag:
+ralph --provider ollama -m granite4:3b "Build a calculator"
+
+# Per-agent fine-tuning:
 export RALPH_PRD_PROVIDER=ollama
-export RALPH_PRD_MODEL=llama3.1:70b
+export RALPH_PRD_MODEL=granite4:3b
 export RALPH_ARCHITECT_PROVIDER=ollama
-export RALPH_ARCHITECT_MODEL=llama3.1:70b
+export RALPH_ARCHITECT_MODEL=granite4:3b
 export RALPH_LOOP_PROVIDER=ollama
-export RALPH_LOOP_MODEL=llama3.1:8b
+export RALPH_LOOP_MODEL=granite4:3b
 ```
+
+#### LM Studio (localhost:1234)
+
+`lmstudio` is an alias for `openai` that defaults to `http://localhost:1234/v1`:
+
+```bash
+RALPH_MODEL_PROVIDER=lmstudio RALPH_LOCAL_MODEL=gemma-3-4b-preview ralph "Build DocAssist"
+
+# Or via CLI:
+ralph --provider lmstudio -m gemma-3-4b-preview "Build DocAssist"
+```
+
+Override the LM Studio endpoint with `LM_STUDIO_OPENAI_BASE_URL` and key with `LM_STUDIO_API_KEY`.
 
 #### Programmatic
 

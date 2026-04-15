@@ -10,7 +10,7 @@
 //! - Project execution (run/test generated projects)
 //! - Feature addition (incremental or pipeline mode)
 //! - Time queries (current date/time)
-//! - Web search (placeholder for future integration)
+//! - Web search (Brave or SerpAPI when API keys are set)
 
 pub mod file_tool;
 pub mod git_tool;

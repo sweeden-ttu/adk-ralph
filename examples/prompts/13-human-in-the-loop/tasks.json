@@ -1,0 +1,152 @@
+{
+  "project": "13-human-in-the-loop",
+  "language": "python",
+  "prompt_source": "13-Human-in-the-Loop.md",
+  "concepts": [
+    {
+      "id": "C01",
+      "text": "**HITL** integrates human intelligence and judgment into AI workflows."
+    },
+    {
+      "id": "C02",
+      "text": "It's crucial for **safety, ethics, and effectiveness** in complex scenarios."
+    },
+    {
+      "id": "C03",
+      "text": "Key aspects include **human oversight, intervention, feedback for learning, and decision augmentation**."
+    },
+    {
+      "id": "C04",
+      "text": "**Escalation policies** are essential for agents to know when to hand off to humans."
+    },
+    {
+      "id": "C05",
+      "text": "Primary drawbacks are **lack of scalability** and **dependency on skilled domain experts**."
+    }
+  ],
+  "phases": [
+    {
+      "id": "phase-1",
+      "name": "Concept Mapping",
+      "sprints": [
+        {
+          "id": "sprint-1",
+          "name": "Prompt Alignment Setup",
+          "tasks": [
+            {
+              "id": "13_13_HUMAN_IN_THE_LOOP_TASK_001",
+              "title": "Parse prompt concepts into implementation map",
+              "description": "Extract and normalize concept set from 13-Human-in-the-Loop.md into design-time concept map.",
+              "priority": 1,
+              "status": "pending",
+              "dependencies": [],
+              "user_story_id": "US-001",
+              "concept_ids": [
+                "C01",
+                "C02",
+                "C03",
+                "C04",
+                "C05"
+              ],
+              "estimated_complexity": "medium"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase-2",
+      "name": "Pattern Implementation",
+      "sprints": [
+        {
+          "id": "sprint-2",
+          "name": "Concept Components",
+          "tasks": [
+            {
+              "id": "13_13_HUMAN_IN_THE_LOOP_TASK_002",
+              "title": "Implement concept-specific executor components",
+              "description": "Build PatternStep/ConceptEvaluator modules for each mapped concept.",
+              "priority": 1,
+              "status": "pending",
+              "dependencies": [
+                "13_13_HUMAN_IN_THE_LOOP_TASK_001"
+              ],
+              "user_story_id": "US-001",
+              "concept_ids": [
+                "C01",
+                "C02",
+                "C03",
+                "C04",
+                "C05"
+              ],
+              "estimated_complexity": "high"
+            },
+            {
+              "id": "13_13_HUMAN_IN_THE_LOOP_TASK_003",
+              "title": "Implement prompt alignment trace and coverage validator",
+              "description": "Emit concept coverage traces and enforce 100% mapped-concept completion.",
+              "priority": 1,
+              "status": "pending",
+              "dependencies": [
+                "13_13_HUMAN_IN_THE_LOOP_TASK_002"
+              ],
+              "user_story_id": "US-002",
+              "concept_ids": [
+                "C01",
+                "C02",
+                "C03",
+                "C04",
+                "C05"
+              ],
+              "estimated_complexity": "medium"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase-3",
+      "name": "Validation and Portability",
+      "sprints": [
+        {
+          "id": "sprint-3",
+          "name": "Hardening",
+          "tasks": [
+            {
+              "id": "13_13_HUMAN_IN_THE_LOOP_TASK_004",
+              "title": "Add multi-provider portability checks",
+              "description": "Validate runtime parity across configured providers and capture metadata in traces.",
+              "priority": 2,
+              "status": "pending",
+              "dependencies": [
+                "13_13_HUMAN_IN_THE_LOOP_TASK_003"
+              ],
+              "user_story_id": "US-003",
+              "concept_ids": [],
+              "estimated_complexity": "medium"
+            },
+            {
+              "id": "13_13_HUMAN_IN_THE_LOOP_TASK_005",
+              "title": "Create concept-coverage test suite",
+              "description": "Add unit + integration tests to assert every concept in prompt is implemented and tested.",
+              "priority": 1,
+              "status": "pending",
+              "dependencies": [
+                "13_13_HUMAN_IN_THE_LOOP_TASK_003"
+              ],
+              "user_story_id": "US-002",
+              "concept_ids": [
+                "C01",
+                "C02",
+                "C03",
+                "C04",
+                "C05"
+              ],
+              "estimated_complexity": "medium"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

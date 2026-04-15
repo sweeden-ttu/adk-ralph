@@ -10,7 +10,10 @@
 //! - 1.6: WHEN the PRD is complete, THE PRD_Agent SHALL signal readiness for architecture phase
 //! - 2.1: WHEN the PRD is approved, THE Architect_Agent SHALL read the `prd.md` file
 
-use crate::agents::{ArchitectAgent, CompletionStatus, PrdAgent, RalphLoopAgent};
+use crate::agents::{
+    AgentEmbeddingStore, ArchitectAgent, CompletionStatus, PrdAgent, RalphLoopAgent,
+    ResourceAwareAgent,
+};
 use crate::models::{DesignDocument, PrdDocument, RalphConfig, TaskList};
 use crate::output::RalphOutput;
 use crate::telemetry::{
@@ -103,6 +106,10 @@ pub struct RalphOrchestrator {
     state: OrchestratorState,
     /// Output handler for human-readable progress
     output: RalphOutput,
+    /// Optional resource governor for pipeline-level error backoff
+    resource_governor: Option<ResourceAwareAgent>,
+    /// Persistent embedding history for agent I/O.
+    embedding_store: AgentEmbeddingStore,
 }
 
 impl std::fmt::Debug for RalphOrchestrator {
@@ -135,12 +142,32 @@ impl RalphOrchestrator {
             info!(path = %project_path.display(), "Created project directory");
         }
 
+        let resource_governor = ResourceAwareAgent::maybe_new(&config.resource_governance);
+        let embedding_store =
+            AgentEmbeddingStore::new(project_path.join(".ralph/agent_embeddings.json"));
+
         Ok(Self {
             config,
             project_path,
             state: OrchestratorState::default(),
             output,
+            resource_governor,
+            embedding_store,
         })
+    }
+
+    async fn resource_backoff_on_pipeline_error(&mut self, phase: &str, err: &RalphError) {
+        if let Some(ref mut gov) = self.resource_governor {
+            let wait = gov.on_pipeline_error(phase, err);
+            let _ = self.embedding_store.append_event(
+                "resource_aware_agent",
+                format!("phase={} error={}", phase, err),
+                format!("backoff_ms={}", wait.as_millis()),
+            );
+            if wait.as_millis() > 0 {
+                tokio::time::sleep(wait).await;
+            }
+        }
     }
 
     /// Create a new orchestrator builder.
@@ -183,7 +210,6 @@ impl RalphOrchestrator {
         self.project_path.join(&self.config.tasks_path).exists()
     }
 
-
     /// Run the requirements phase (PRD generation).
     ///
     /// This phase:
@@ -206,17 +232,17 @@ impl RalphOrchestrator {
         if prd_path.exists() {
             self.output.status("Found existing PRD, loading...");
             info!("PRD file already exists, loading it");
-            let prd = PrdDocument::load_markdown(&prd_path)
-                .map_err(RalphError::Prd)?;
+            let prd = PrdDocument::load_markdown(&prd_path).map_err(RalphError::Prd)?;
             self.state.prd = Some(prd.clone());
             self.state.phase = PipelinePhase::Design;
             return Ok(prd);
         }
 
         // Use PRD Agent to generate requirements
-        self.output.status("Generating requirements with PRD Agent...");
+        self.output
+            .status("Generating requirements with PRD Agent...");
         info!("Using PRD Agent to generate requirements");
-        
+
         let prd_agent = PrdAgent::builder()
             .model_config(self.config.agents.prd_model.clone())
             .output_path(&self.config.prd_path)
@@ -225,12 +251,24 @@ impl RalphOrchestrator {
             .await?;
 
         let prd_result = prd_agent.generate(prompt).await?;
+        self.embedding_store.append_event(
+            "prd_agent",
+            prompt.to_string(),
+            format!(
+                "project_name={} user_stories={}",
+                prd_result.prd.project,
+                prd_result.prd.user_stories.len()
+            ),
+        )?;
 
         // Update project_path to the folder chosen by the LLM
         self.project_path = prd_result.project_dir;
 
-        self.output.status(&format!("Saved PRD to {}/{}",
-            self.project_path.display(), self.config.prd_path));
+        self.output.status(&format!(
+            "Saved PRD to {}/{}",
+            self.project_path.display(),
+            self.config.prd_path
+        ));
         info!(
             prd_path = %prd_path.display(),
             user_stories = prd_result.prd.user_stories.len(),
@@ -272,22 +310,22 @@ impl RalphOrchestrator {
         let tasks_path = self.project_path.join(&self.config.tasks_path);
 
         if design_path.exists() && tasks_path.exists() {
-            self.output.status("Found existing design and tasks, loading...");
+            self.output
+                .status("Found existing design and tasks, loading...");
             info!("Design and tasks files already exist, loading them");
-            let design = DesignDocument::load_markdown(&design_path)
-                .map_err(RalphError::Design)?;
-            let tasks = TaskList::load(&tasks_path)
-                .map_err(RalphError::Task)?;
-            
+            let design = DesignDocument::load_markdown(&design_path).map_err(RalphError::Design)?;
+            let tasks = TaskList::load(&tasks_path).map_err(RalphError::Task)?;
+
             self.state.design = Some(design.clone());
             self.state.tasks = Some(tasks.clone());
             self.state.phase = PipelinePhase::Implementation;
-            
+
             return Ok((design, tasks));
         }
 
         // Create and run the Architect Agent
-        self.output.status("Generating system design with Architect Agent...");
+        self.output
+            .status("Generating system design with Architect Agent...");
         let architect = ArchitectAgent::builder()
             .model_config(self.config.agents.architect_model.clone())
             .prd_path(&self.config.prd_path)
@@ -298,6 +336,15 @@ impl RalphOrchestrator {
             .await?;
 
         let (design, tasks) = architect.generate().await?;
+        self.embedding_store.append_event(
+            "architect_agent",
+            format!("prd={} stories={}", prd.project, prd.user_stories.len()),
+            format!(
+                "components={} tasks={}",
+                design.components.len(),
+                tasks.get_stats().total
+            ),
+        )?;
 
         self.output.status(&format!(
             "Saved design to {}, tasks to {}",
@@ -317,7 +364,6 @@ impl RalphOrchestrator {
 
         Ok((design, tasks))
     }
-
 
     /// Run the implementation phase (Ralph Loop Agent).
     ///
@@ -345,6 +391,18 @@ impl RalphOrchestrator {
             .await?;
 
         let status = ralph_loop.run().await?;
+        self.embedding_store.append_event(
+            "ralph_loop_agent",
+            format!(
+                "tasks_total={}",
+                self.state
+                    .tasks
+                    .as_ref()
+                    .map(|t| t.get_stats().total)
+                    .unwrap_or_default()
+            ),
+            status.to_string(),
+        )?;
 
         info!(status = %status, "Implementation phase complete");
 
@@ -404,16 +462,24 @@ impl RalphOrchestrator {
         // Phase 1: Requirements
         self.output.phase("Phase 1: Requirements Generation");
         self.output.status("Analyzing project description...");
-        
-        let prd = self.run_requirements_phase(prompt).await?;
-        
+
+        let prd = match self.run_requirements_phase(prompt).await {
+            Ok(p) => p,
+            Err(e) => {
+                self.resource_backoff_on_pipeline_error("requirements", &e)
+                    .await;
+                return Err(e);
+            }
+        };
+
         // Show user stories summary
         self.output.phase_complete(&format!(
             "Generated {} user stories:",
             prd.user_stories.len()
         ));
         for story in &prd.user_stories {
-            self.output.list_item(&format!("{}: {}", story.id, story.title));
+            self.output
+                .list_item(&format!("{}: {}", story.id, story.title));
         }
         info!(
             user_stories = prd.user_stories.len(),
@@ -423,9 +489,15 @@ impl RalphOrchestrator {
         // Phase 2: Design
         self.output.phase("Phase 2: Design & Task Breakdown");
         self.output.status("Creating system architecture...");
-        
-        let (design, tasks) = self.run_design_phase().await?;
-        
+
+        let (design, tasks) = match self.run_design_phase().await {
+            Ok(x) => x,
+            Err(e) => {
+                self.resource_backoff_on_pipeline_error("design", &e).await;
+                return Err(e);
+            }
+        };
+
         // Show tasks summary
         self.output.phase_complete(&format!(
             "Created {} components, {} tasks:",
@@ -433,7 +505,8 @@ impl RalphOrchestrator {
             tasks.get_stats().total
         ));
         for task in &tasks.tasks {
-            self.output.list_item(&format!("{}: {}", task.id, task.title));
+            self.output
+                .list_item(&format!("{}: {}", task.id, task.title));
         }
         info!(
             components = design.components.len(),
@@ -444,10 +517,22 @@ impl RalphOrchestrator {
         // Phase 3: Implementation
         self.output.phase("Phase 3: Implementation");
         self.output.status("Starting task implementation loop...");
-        
-        let status = self.run_implementation_phase().await?;
-        
+
+        let status = match self.run_implementation_phase().await {
+            Ok(s) => s,
+            Err(e) => {
+                self.resource_backoff_on_pipeline_error("implementation", &e)
+                    .await;
+                return Err(e);
+            }
+        };
+
         info!(status = %status, "Implementation phase complete");
+        self.embedding_store.append_event(
+            "orchestrator",
+            prompt.to_string(),
+            format!("pipeline_status={}", status),
+        )?;
 
         Ok(status)
     }
@@ -464,30 +549,47 @@ impl RalphOrchestrator {
                 // Load PRD if not in state
                 if self.state.prd.is_none() {
                     let prd_path = self.project_path.join(&self.config.prd_path);
-                    let prd = PrdDocument::load_markdown(&prd_path)
-                        .map_err(RalphError::Prd)?;
+                    let prd = PrdDocument::load_markdown(&prd_path).map_err(RalphError::Prd)?;
                     self.state.prd = Some(prd);
                 }
-                
-                let (_, _) = self.run_design_phase().await?;
-                self.run_implementation_phase().await
+
+                match self.run_design_phase().await {
+                    Ok(_) => match self.run_implementation_phase().await {
+                        Ok(s) => Ok(s),
+                        Err(e) => {
+                            self.resource_backoff_on_pipeline_error("implementation", &e)
+                                .await;
+                            Err(e)
+                        }
+                    },
+                    Err(e) => {
+                        self.resource_backoff_on_pipeline_error("design", &e).await;
+                        Err(e)
+                    }
+                }
             }
             PipelinePhase::Implementation => {
                 // Load design and tasks if not in state
                 if self.state.design.is_none() {
                     let design_path = self.project_path.join(&self.config.design_path);
-                    let design = DesignDocument::load_markdown(&design_path)
-                        .map_err(RalphError::Design)?;
+                    let design =
+                        DesignDocument::load_markdown(&design_path).map_err(RalphError::Design)?;
                     self.state.design = Some(design);
                 }
                 if self.state.tasks.is_none() {
                     let tasks_path = self.project_path.join(&self.config.tasks_path);
-                    let tasks = TaskList::load(&tasks_path)
-                        .map_err(RalphError::Task)?;
+                    let tasks = TaskList::load(&tasks_path).map_err(RalphError::Task)?;
                     self.state.tasks = Some(tasks);
                 }
-                
-                self.run_implementation_phase().await
+
+                match self.run_implementation_phase().await {
+                    Ok(s) => Ok(s),
+                    Err(e) => {
+                        self.resource_backoff_on_pipeline_error("implementation", &e)
+                            .await;
+                        Err(e)
+                    }
+                }
             }
             PipelinePhase::Complete => {
                 // Already complete, return the status
@@ -535,7 +637,6 @@ impl RalphOrchestrator {
         Ok(())
     }
 }
-
 
 /// Builder for creating a RalphOrchestrator with fluent API.
 #[derive(Debug, Clone, Default)]
@@ -607,10 +708,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(orchestrator.phase(), PipelinePhase::Requirements);
-        assert_eq!(
-            orchestrator.project_path().to_string_lossy(),
-            "/tmp/test"
-        );
+        assert_eq!(orchestrator.project_path().to_string_lossy(), "/tmp/test");
     }
 
     #[test]

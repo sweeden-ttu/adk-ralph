@@ -1,0 +1,21 @@
+{
+  "candidate_pages_written": 22,
+  "candidate_profiles": 22,
+  "candidate_research_output_path": "output/candidate_research_loop_output.json",
+  "focus_profile": "municipal_candidate_dossiers_and_filing_reconciliation",
+  "generated_at": "2026-04-15T16:24:00.975273+00:00",
+  "grade_path": "output/output_grade.json",
+  "improvements_path": "output/improvements.json",
+  "jekyll_publish_report_path": "output/jekyll_publish_report.json",
+  "jekyll_root": "/Users/sweeden/ll",
+  "pipeline_output_path": "output/pipeline_output.json",
+  "reconciliation_output_path": "output/reconciliation_report.json",
+  "summary": {
+    "dossier_folders": 98,
+    "dossiers_only": 76,
+    "filing_candidates": 22,
+    "filings_only": 0,
+    "matched": 22
+  },
+  "topic": "killeen municipal candidates"
+}

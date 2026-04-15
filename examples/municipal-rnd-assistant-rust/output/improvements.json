@@ -1,0 +1,20 @@
+[
+  {
+    "id": "improve-001",
+    "priority": "high",
+    "area": "dossier-structure",
+    "action": "Move municipal dossiers to city/office/candidate hierarchy and keep slug aliases."
+  },
+  {
+    "id": "improve-002",
+    "priority": "high",
+    "area": "web-validation",
+    "action": "Run daily web search tasks to verify candidate filing and campaign references."
+  },
+  {
+    "id": "improve-003",
+    "priority": "medium",
+    "area": "ui-regression",
+    "action": "Execute Selenium candidate-page checks after every snapshot update."
+  }
+]

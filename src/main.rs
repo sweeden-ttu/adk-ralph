@@ -13,11 +13,12 @@
 //! ```
 
 use adk_ralph::{
-    AssetsManagerDataAnalystAgent, DebugLevel, InteractiveRepl, PipelinePhase, RalphConfig,
-    RalphOrchestrator, RalphOutput, Result, TelemetryConfig,
+    AgentEmbeddingStore, AssetsManagerDataAnalystAgent, DebugLevel, InteractiveRepl, PipelinePhase,
+    RalphConfig, RalphOrchestrator, RalphOutput, Result, TelemetryConfig,
 };
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
+use std::path::PathBuf;
 use tracing::info;
 
 /// Ralph - Multi-Agent Autonomous Development System
@@ -37,10 +38,16 @@ struct Cli {
     #[arg(short = 'p', long, global = true)]
     project_path: Option<String>,
 
-    /// Model to use (overrides RALPH_PRD_MODEL). Supports fallback chain: 
+    /// Model to use (overrides RALPH_PRD_MODEL). Supports fallback chain:
     /// gemini-3.1-flash -> gemini-3.1-flash-lite -> gemini-2.5-flash
     #[arg(short = 'm', long, global = true)]
     model: Option<String>,
+
+    /// LLM provider for all agents (overrides RALPH_MODEL_PROVIDER).
+    /// Supported: openai, anthropic, gemini, ollama, lmstudio, hugging-face-inference-provider,
+    /// llama-serve (llama.cpp), perplexity, opencode-zen
+    #[arg(long, global = true)]
+    provider: Option<String>,
 
     /// Project description (when no subcommand is used)
     #[arg(trailing_var_arg = true)]
@@ -82,7 +89,7 @@ enum Commands {
     /// Resume from a specific phase
     Resume {
         /// Phase to resume from (requirements, design, implementation)
-        #[arg(short, long, default_value = "requirements")]
+        #[arg(long, default_value = "requirements")]
         phase: String,
         /// Project description (required for requirements phase)
         prompt: Vec<String>,
@@ -96,7 +103,7 @@ enum Commands {
         /// Resume previous session
         #[arg(long)]
         resume: bool,
-        
+
         /// Auto-approve all changes without confirmation
         #[arg(long)]
         auto_approve: bool,
@@ -107,7 +114,10 @@ enum Commands {
         #[arg(required = true)]
         prompt: Vec<String>,
         /// Asset library output file under ll/_data
-        #[arg(long, default_value = "/Users/sweeden/projects/ll/_data/asset_library.json")]
+        #[arg(
+            long,
+            default_value = "/Users/sweeden/projects/ll/_data/asset_library.json"
+        )]
         library_path: String,
     },
     /// Iterative run where outputs feed next round
@@ -119,26 +129,32 @@ enum Commands {
         #[arg(long, default_value_t = 2)]
         rounds: u8,
         /// Asset library output file under ll/_data
-        #[arg(long, default_value = "/Users/sweeden/projects/ll/_data/asset_library.json")]
+        #[arg(
+            long,
+            default_value = "/Users/sweeden/projects/ll/_data/asset_library.json"
+        )]
         library_path: String,
     },
 }
 
 /// Initialize telemetry based on configuration and debug level.
-fn init_telemetry(config: &TelemetryConfig, debug_level: DebugLevel) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    use tracing_subscriber::{fmt, prelude::*, EnvFilter};
-    
+fn init_telemetry(
+    config: &TelemetryConfig,
+    debug_level: DebugLevel,
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    use tracing_subscriber::{EnvFilter, fmt, prelude::*};
+
     // Determine log level based on debug level
     let log_level = match debug_level {
         DebugLevel::Minimal | DebugLevel::Normal => "error", // Suppress INFO logs for clean output
         DebugLevel::Verbose => "warn",
         DebugLevel::Debug => &config.log_level, // Use configured level for debug mode
     };
-    
+
     // For minimal/normal, we want clean output without tracing logs
     if matches!(debug_level, DebugLevel::Minimal | DebugLevel::Normal) {
-        let filter = EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| EnvFilter::new(log_level));
+        let filter =
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
         tracing_subscriber::registry()
             .with(fmt::layer().with_target(false))
             .with(filter)
@@ -148,8 +164,8 @@ fn init_telemetry(config: &TelemetryConfig, debug_level: DebugLevel) -> std::res
 
     if !config.enabled {
         // If telemetry is disabled, just set up basic logging
-        let filter = EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| EnvFilter::new(log_level));
+        let filter =
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
         tracing_subscriber::registry()
             .with(fmt::layer().with_target(false))
             .with(filter)
@@ -216,20 +232,41 @@ fn print_config(config: &RalphConfig) {
         config.agents.ralph_model.provider.cyan(),
         config.agents.ralph_model.model_name
     );
+    println!(
+        "  Orchestrator:    {} ({})",
+        config.agents.orchestrator_model.provider.cyan(),
+        config.agents.orchestrator_model.model_name
+    );
+    if !config.agents.additional_models.is_empty() {
+        for (name, model) in &config.agents.additional_models {
+            println!(
+                "  Agent [{}]: {} ({})",
+                name,
+                model.provider.cyan(),
+                model.model_name
+            );
+        }
+    }
     println!("  Max Iterations:  {}", config.max_iterations);
-    println!("  Debug Level:     {}", config.debug_level.to_string().cyan());
+    println!(
+        "  Debug Level:     {}",
+        config.debug_level.to_string().cyan()
+    );
     println!("  Project Path:    {}", config.project_path);
     println!();
 }
 
 fn print_status(orchestrator: &RalphOrchestrator) {
     println!("{}", "Pipeline Status:".yellow().bold());
-    println!("  Current Phase: {}", orchestrator.phase().to_string().cyan());
+    println!(
+        "  Current Phase: {}",
+        orchestrator.phase().to_string().cyan()
+    );
     println!();
 
     // Check for existing artifacts
     println!("{}", "Artifacts:".yellow().bold());
-    
+
     let prd_status = if orchestrator.prd_exists() {
         "✓ exists".green()
     } else {
@@ -317,6 +354,9 @@ async fn resume_pipeline(config: RalphConfig, phase: PipelinePhase, prompt: &str
 
 async fn run_parallel_update(config: RalphConfig, prompt: &str, library_path: &str) -> Result<()> {
     let assets_agent = AssetsManagerDataAnalystAgent::new(library_path);
+    let embedding_store = AgentEmbeddingStore::new(
+        PathBuf::from(&config.project_path).join(".ralph/agent_embeddings.json"),
+    );
     let cfg = config.clone();
 
     println!("{}", "Starting parallel-update...".green().bold());
@@ -330,6 +370,11 @@ async fn run_parallel_update(config: RalphConfig, prompt: &str, library_path: &s
     let assets_task = async {
         assets_agent.ensure_library()?;
         assets_agent.seed_from_prompt(prompt)?;
+        embedding_store.append_event(
+            "assets_manager_data_analyst_agent",
+            prompt.to_string(),
+            format!("library_seeded={}", assets_agent.library_path().display()),
+        )?;
         Ok::<(), adk_ralph::RalphError>(())
     };
     let pipeline_task = run_pipeline(cfg, prompt);
@@ -346,8 +391,16 @@ async fn run_iterate_pipeline(
 ) -> Result<()> {
     let rounds = rounds.max(1);
     let assets_agent = AssetsManagerDataAnalystAgent::new(library_path);
+    let embedding_store = AgentEmbeddingStore::new(
+        PathBuf::from(&config.project_path).join(".ralph/agent_embeddings.json"),
+    );
     assets_agent.ensure_library()?;
     assets_agent.seed_from_prompt(prompt)?;
+    embedding_store.append_event(
+        "assets_manager_data_analyst_agent",
+        prompt.to_string(),
+        format!("library_seeded={}", assets_agent.library_path().display()),
+    )?;
 
     println!(
         "{} {} {}",
@@ -370,7 +423,12 @@ async fn run_iterate_pipeline(
             let iterative_prompt = format!(
                 "{prompt}\n\nIterative peer-review round {round}: use outputs from prd.md, design.md, tasks.json, and progress to improve quality, fix gaps, and tighten tests/documentation."
             );
-            resume_pipeline(config.clone(), PipelinePhase::Implementation, &iterative_prompt).await?;
+            resume_pipeline(
+                config.clone(),
+                PipelinePhase::Implementation,
+                &iterative_prompt,
+            )
+            .await?;
         }
     }
 
@@ -395,10 +453,10 @@ async fn run_iterate_pipeline(
 /// - 6.3: WHERE the user runs with `--auto-approve`, THE System SHALL skip confirmations
 async fn run_interactive_chat(config: RalphConfig, resume: bool, auto_approve: bool) -> Result<()> {
     use std::path::PathBuf;
-    
+
     // Determine project path from config
     let project_path = PathBuf::from(&config.project_path);
-    
+
     // Build the interactive REPL
     let mut repl = InteractiveRepl::builder()
         .config(config)
@@ -407,10 +465,10 @@ async fn run_interactive_chat(config: RalphConfig, resume: bool, auto_approve: b
         .auto_approve(auto_approve)
         .build()
         .await?;
-    
+
     // Run the REPL loop
     repl.run().await?;
-    
+
     Ok(())
 }
 
@@ -437,7 +495,7 @@ async fn main() -> Result<()> {
             let cwd = std::env::current_dir()
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|_| ".".to_string());
-            
+
             eprintln!("{}: {}", "Configuration Error".red().bold(), e);
             eprintln!();
             eprintln!("Create a {} file at:", ".env".cyan());
@@ -464,8 +522,23 @@ async fn main() -> Result<()> {
     if let Some(ref path) = cli.project_path {
         config.project_path = path.clone();
     }
+    if let Some(ref provider) = cli.provider {
+        config.agents.prd_model.provider = provider.clone();
+        config.agents.architect_model.provider = provider.clone();
+        config.agents.ralph_model.provider = provider.clone();
+        config.agents.orchestrator_model.provider = provider.clone();
+        for additional in config.agents.additional_models.values_mut() {
+            additional.provider = provider.clone();
+        }
+    }
     if let Some(ref model) = cli.model {
         config.agents.prd_model.model_name = model.clone();
+        config.agents.architect_model.model_name = model.clone();
+        config.agents.ralph_model.model_name = model.clone();
+        config.agents.orchestrator_model.model_name = model.clone();
+        for additional in config.agents.additional_models.values_mut() {
+            additional.model_name = model.clone();
+        }
     }
 
     // Initialize telemetry
@@ -524,11 +597,17 @@ async fn main() -> Result<()> {
             println!("{}", "Configuration is valid!".green());
         }
 
-        Some(Commands::Chat { resume, auto_approve }) => {
+        Some(Commands::Chat {
+            resume,
+            auto_approve,
+        }) => {
             run_interactive_chat(config, resume, auto_approve).await?;
         }
 
-        Some(Commands::ParallelUpdate { prompt, library_path }) => {
+        Some(Commands::ParallelUpdate {
+            prompt,
+            library_path,
+        }) => {
             let prompt_str = prompt.join(" ");
             if prompt_str.is_empty() {
                 eprintln!("{}", "Error: Project description is required".red());

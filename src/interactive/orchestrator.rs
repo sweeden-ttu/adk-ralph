@@ -11,9 +11,10 @@
 //! - 2.3: THE Orchestrator_Agent SHALL have access to all required tools
 
 use crate::models::{ModelConfig, RalphConfig};
+use crate::models::config::DEFAULT_OLLAMA_MODEL;
 use crate::tools::{
-    AddFeatureTool, FileTool, GetTimeTool, GitTool, ProgressTool, RunPipelineTool,
-    RunProjectTool, TaskTool, WebSearchTool,
+    AddFeatureTool, FileTool, GetTimeTool, GitTool, ProgressTool, RunPipelineTool, RunProjectTool,
+    TaskTool, WebSearchTool,
 };
 use crate::{RalphError, Result};
 use adk_rust::agent::LlmAgentBuilder;
@@ -52,7 +53,7 @@ You have access to these tools:
 
 ### Utilities
 - **get_time**: Get the current date and time.
-- **web_search**: Search the internet for information (placeholder - not yet fully implemented).
+- **web_search**: Web search when `SERPAPI_API_KEY` or `BRAVE_SEARCH_API_KEY` is set; otherwise returns a disabled message.
 
 ## Decision Guidelines
 
@@ -182,7 +183,7 @@ impl Default for OrchestratorAgentBuilder {
     fn default() -> Self {
         Self {
             model: None,
-            model_config: ModelConfig::new("gemini", "gemini-2.5-flash-preview-05-20"),
+            model_config: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
             project_path: PathBuf::from("."),
             config: None,
             max_iterations: 50,
@@ -264,10 +265,7 @@ impl OrchestratorAgentBuilder {
 }
 
 /// Create all tools for the orchestrator.
-fn create_tools(
-    project_path: &PathBuf,
-    config: Option<RalphConfig>,
-) -> Result<Vec<Arc<dyn Tool>>> {
+fn create_tools(project_path: &PathBuf, config: Option<RalphConfig>) -> Result<Vec<Arc<dyn Tool>>> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
 
     // Pipeline tool - for creating new projects
@@ -303,70 +301,15 @@ fn create_tools(
     // Time tool - for general queries
     tools.push(Arc::new(GetTimeTool::new()));
 
-    // Web search tool (placeholder)
-    tools.push(Arc::new(WebSearchTool::new()));
+    // Web search (Brave or SerpAPI when env keys are set)
+    tools.push(Arc::new(WebSearchTool::from_env()));
 
     Ok(tools)
 }
 
 /// Create an LLM model from configuration.
 async fn create_model_from_config(config: &ModelConfig) -> Result<Arc<dyn Llm>> {
-    use std::env;
-
-    let model: Arc<dyn Llm> = match config.provider.to_lowercase().as_str() {
-        "anthropic" => {
-            use adk_rust::model::anthropic::{AnthropicClient, AnthropicConfig};
-
-            let api_key = env::var("ANTHROPIC_API_KEY").map_err(|_| {
-                RalphError::Configuration("ANTHROPIC_API_KEY environment variable not set".into())
-            })?;
-            let anthropic_config = AnthropicConfig::new(api_key, &config.model_name);
-            let client = AnthropicClient::new(anthropic_config).map_err(|e| RalphError::Model {
-                provider: "anthropic".into(),
-                message: e.to_string(),
-            })?;
-            Arc::new(client)
-        }
-        "openai" => {
-            use adk_rust::model::openai::{OpenAIClient, OpenAIConfig};
-
-            let api_key = env::var("OPENAI_API_KEY").map_err(|_| {
-                RalphError::Configuration("OPENAI_API_KEY environment variable not set".into())
-            })?;
-            let openai_config = OpenAIConfig::new(api_key, &config.model_name);
-            let client = OpenAIClient::new(openai_config).map_err(|e| RalphError::Model {
-                provider: "openai".into(),
-                message: e.to_string(),
-            })?;
-            Arc::new(client)
-        }
-        "gemini" => {
-            use adk_rust::model::GeminiModel;
-
-            let api_key = env::var("GEMINI_API_KEY")
-                .or_else(|_| env::var("GOOGLE_API_KEY"))
-                .map_err(|_| {
-                    RalphError::Configuration(
-                        "GEMINI_API_KEY or GOOGLE_API_KEY environment variable not set".into(),
-                    )
-                })?;
-            let client = GeminiModel::new(api_key, &config.model_name).map_err(|e| {
-                RalphError::Model {
-                    provider: "gemini".into(),
-                    message: e.to_string(),
-                }
-            })?;
-            Arc::new(client)
-        }
-        provider => {
-            return Err(RalphError::Configuration(format!(
-                "Unsupported model provider: {}. Supported: anthropic, openai, gemini",
-                provider
-            )));
-        }
-    };
-
-    Ok(model)
+    crate::models::create_llm_from_config(config).await
 }
 
 /// List of required tool names for the orchestrator.
@@ -400,7 +343,8 @@ mod tests {
     fn test_orchestrator_builder_defaults() {
         let builder = OrchestratorAgentBuilder::default();
         assert!(builder.model.is_none());
-        assert_eq!(builder.model_config.provider, "gemini");
+        assert_eq!(builder.model_config.provider, "ollama");
+        assert_eq!(builder.model_config.model_name, DEFAULT_OLLAMA_MODEL);
         assert_eq!(builder.project_path, PathBuf::from("."));
         assert_eq!(builder.max_iterations, 50);
     }
@@ -438,7 +382,7 @@ mod tests {
 
         // Verify all required tools are created
         let tool_names: Vec<&str> = tools.iter().map(|t| t.name()).collect();
-        
+
         for required in REQUIRED_TOOLS {
             assert!(
                 tool_names.contains(required),

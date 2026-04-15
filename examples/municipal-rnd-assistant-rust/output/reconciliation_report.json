@@ -1,0 +1,225 @@
+{
+  "generated_at": "2026-04-15T16:24:00.961484+00:00",
+  "snapshot_path": "/Users/sweeden/research_paper/data/elections/killeen/latest_snapshot.json",
+  "dossiers_dir": "/Users/sweeden/research_paper/dossiers/municipal",
+  "summary": {
+    "filing_candidates": 22,
+    "dossier_folders": 98,
+    "matched": 22,
+    "filings_only": 0,
+    "dossiers_only": 76
+  },
+  "matched": [
+    {
+      "name": "Beverly Ann Williams",
+      "slug": "beverly_ann_williams",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "C. Cochran",
+      "slug": "c_cochran",
+      "office": "Uncategorized",
+      "first_seen_election": "2026 District 3 Special Election | City of Killeen, TX"
+    },
+    {
+      "name": "Charles “Chuck” Kimble",
+      "slug": "charles_chuck_kimble",
+      "office": "Uncategorized",
+      "first_seen_election": "2026 Special Election | City of Killeen, TX"
+    },
+    {
+      "name": "Chet Southworth",
+      "slug": "chet_southworth",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Christy Wilbanks",
+      "slug": "christy_wilbanks",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "David Bass",
+      "slug": "david_bass",
+      "office": "Uncategorized",
+      "first_seen_election": "2026 District 3 Special Election | City of Killeen, TX"
+    },
+    {
+      "name": "Debbie Nash-King",
+      "slug": "debbie_nash-king",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Delsina West",
+      "slug": "delsina_west",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Dominic Quoc Vo",
+      "slug": "dominic_quoc_vo",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "John \"Crow\" Miller",
+      "slug": "john_crow_miller",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Jose Segarra",
+      "slug": "jose_segarra",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Joseph Solomon",
+      "slug": "joseph_solomon",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Kelese Richardson",
+      "slug": "kelese_richardson",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Macaire \"Mac\" Morrissey",
+      "slug": "macaire_mac_morrissey",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Mellisa Brown",
+      "slug": "mellisa_brown",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Myrna Malic-Banzon",
+      "slug": "myrna_malic-banzon",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Nicholas Guajardo",
+      "slug": "nicholas_guajardo",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Olayinka Adelusi",
+      "slug": "olayinka_adelusi",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Riakos ‘Rock’ Adams",
+      "slug": "riakos_rock_adams",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Shavonn Hull",
+      "slug": "shavonn_hull",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Sue “Neesy” Croft",
+      "slug": "sue_neesy_croft",
+      "office": "Uncategorized",
+      "first_seen_election": "May 2, 2026 General Election | City of Killeen, TX"
+    },
+    {
+      "name": "Terry Mustapher",
+      "slug": "terry_mustapher",
+      "office": "Uncategorized",
+      "first_seen_election": "2026 District 3 Special Election | City of Killeen, TX"
+    }
+  ],
+  "filings_only": [],
+  "dossiers_only": [
+    "(vacant)",
+    "aj_hill",
+    "allen_sandor",
+    "andy_williams",
+    "barbara_critchfield",
+    "brett_hanson",
+    "brian_burt",
+    "bruce_leonhardt",
+    "carol_haas",
+    "chad_mees",
+    "charleen_dowell",
+    "cody_goodwin",
+    "craig_pearson",
+    "dale_rendon",
+    "daniel_bucher",
+    "dave_covington",
+    "david_k_leigh",
+    "david_newsome",
+    "domingo_montalbo",
+    "dorothy_allyn",
+    "doyle_ray_harris",
+    "dr_zoe_grant",
+    "elmer_williams",
+    "ernest_stroud",
+    "gayle_jones",
+    "jackie_ivicic",
+    "james_baker",
+    "james_hicks",
+    "james_jim_lassiter",
+    "james_lynn_bilberry",
+    "james_snyder",
+    "jeff_watson",
+    "jesse_lee_myles_iii",
+    "jesse_luna",
+    "jessica_walker",
+    "john_carpenter",
+    "john_r_holmes_sr",
+    "johnny_kallus",
+    "joshua_norsworthy",
+    "juanita_sims",
+    "karishma_talbott",
+    "karl_kuykendall",
+    "killeen",
+    "laura_cosper",
+    "laurie_bailey",
+    "leland_boykin",
+    "luke_potts",
+    "lynda_nash",
+    "mallory_anthony",
+    "michael_blomquist",
+    "michael_bransford",
+    "michael_morgan",
+    "mikayla_mondragon",
+    "mike_pilkington",
+    "neil_dunch",
+    "nina_cobb",
+    "oscar_perez",
+    "paul_ramirez",
+    "ramon_alvarez",
+    "riakos_adams",
+    "richard_moore",
+    "robert_kirkpatrick",
+    "robyn_skrhak",
+    "roxanne_stryker",
+    "russ_nelson",
+    "sam_halabi",
+    "samuel_pallin",
+    "shane_hodyniak",
+    "stephanie_o_banion",
+    "stephen_bishop",
+    "tanara_grisham",
+    "thomas_zimmer",
+    "tim_davis",
+    "vacant_salado_mayor",
+    "vickie_cooper",
+    "zach_hurst"
+  ]
+}

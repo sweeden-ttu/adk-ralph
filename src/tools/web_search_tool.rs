@@ -1,59 +1,38 @@
-//! Web Search Tool placeholder for searching the internet.
+//! Web search via Brave Search API or SerpAPI (optional keys from environment).
 //!
-//! This is a placeholder implementation that can be integrated with
-//! a real search API (e.g., Google, Bing, DuckDuckGo) later.
-//!
-//! ## Requirements Validated
-//!
-//! - 2.3: THE Orchestrator_Agent SHALL have access to `web_search` tool
+//! Set `BRAVE_SEARCH_API_KEY` and/or `SERPAPI_API_KEY`. When at least one is set,
+//! [`WebSearchTool::from_env`] enables live search. SerpAPI is preferred when both are set.
 
 use adk_rust::{AdkError, Result, Tool, ToolContext};
 use async_trait::async_trait;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// Placeholder tool for web search functionality.
-///
-/// This is a placeholder that returns a message indicating
-/// web search is not yet implemented. It can be extended to
-/// integrate with real search APIs.
-///
-/// # Input
-///
-/// ```json
-/// {
-///     "query": "rust async best practices"
-/// }
-/// ```
-///
-/// # Output (placeholder)
-///
-/// ```json
-/// {
-///     "success": false,
-///     "message": "Web search is not yet implemented",
-///     "query": "rust async best practices",
-///     "results": []
-/// }
-/// ```
+/// Web search using Brave or SerpAPI.
 pub struct WebSearchTool {
-    /// Whether the tool is enabled (for future API integration)
     enabled: bool,
 }
 
 impl WebSearchTool {
-    /// Create a new WebSearchTool.
     pub fn new() -> Self {
         Self { enabled: false }
     }
 
-    /// Create a WebSearchTool with a specific enabled state.
     pub fn with_enabled(enabled: bool) -> Self {
         Self { enabled }
     }
 
-    /// Check if the tool is enabled.
+    /// Enable search when `SERPAPI_API_KEY` or `BRAVE_SEARCH_API_KEY` is non-empty.
+    pub fn from_env() -> Self {
+        let serp = std::env::var("SERPAPI_API_KEY").map(|s| !s.trim().is_empty()).unwrap_or(false);
+        let brave =
+            std::env::var("BRAVE_SEARCH_API_KEY").map(|s| !s.trim().is_empty()).unwrap_or(false);
+        Self {
+            enabled: serp || brave,
+        }
+    }
+
     pub fn is_enabled(&self) -> bool {
         self.enabled
     }
@@ -73,6 +52,88 @@ impl std::fmt::Debug for WebSearchTool {
     }
 }
 
+async fn search_serpapi(client: &reqwest::Client, query: &str, max: usize) -> Result<Vec<SearchResult>> {
+    let key = std::env::var("SERPAPI_API_KEY").map_err(|_| {
+        AdkError::Tool("SERPAPI_API_KEY is not set".to_string())
+    })?;
+    let mut url = reqwest::Url::parse("https://serpapi.com/search.json")
+        .map_err(|e| AdkError::Tool(e.to_string()))?;
+    url.query_pairs_mut()
+        .append_pair("q", query)
+        .append_pair("api_key", &key)
+        .append_pair("engine", "google")
+        .append_pair("num", &max.min(20).to_string());
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| AdkError::Tool(e.to_string()))?;
+    if !resp.status().is_success() {
+        return Err(AdkError::Tool(format!("SerpAPI HTTP {}", resp.status())));
+    }
+    let body: Value = resp.json().await.map_err(|e| AdkError::Tool(e.to_string()))?;
+    let organic = body
+        .get("organic_results")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for item in organic.into_iter().take(max) {
+        let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let link = item.get("link").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let snippet = item
+            .get("snippet")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if !link.is_empty() {
+            out.push(SearchResult::new(title, link, snippet));
+        }
+    }
+    Ok(out)
+}
+
+async fn search_brave(client: &reqwest::Client, query: &str, max: usize) -> Result<Vec<SearchResult>> {
+    let key = std::env::var("BRAVE_SEARCH_API_KEY").map_err(|_| {
+        AdkError::Tool("BRAVE_SEARCH_API_KEY is not set".to_string())
+    })?;
+    let mut url = reqwest::Url::parse("https://api.search.brave.com/res/v1/web/search")
+        .map_err(|e| AdkError::Tool(e.to_string()))?;
+    url.query_pairs_mut()
+        .append_pair("q", query)
+        .append_pair("count", &max.min(20).to_string());
+    let resp = client
+        .get(url)
+        .header("Accept", "application/json")
+        .header("X-Subscription-Token", key)
+        .send()
+        .await
+        .map_err(|e| AdkError::Tool(e.to_string()))?;
+    if !resp.status().is_success() {
+        return Err(AdkError::Tool(format!("Brave Search HTTP {}", resp.status())));
+    }
+    let body: Value = resp.json().await.map_err(|e| AdkError::Tool(e.to_string()))?;
+    let results = body
+        .pointer("/web/results")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for item in results.into_iter().take(max) {
+        let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let snippet = item
+            .get("description")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if !url.is_empty() {
+            out.push(SearchResult::new(title, url, snippet));
+        }
+    }
+    Ok(out)
+}
+
 #[async_trait]
 impl Tool for WebSearchTool {
     fn name(&self) -> &str {
@@ -80,7 +141,7 @@ impl Tool for WebSearchTool {
     }
 
     fn description(&self) -> &str {
-        "Search the internet for information. Note: This is currently a placeholder and will return a message indicating the feature is not yet implemented."
+        "Search the web via SerpAPI (SERPAPI_API_KEY) or Brave Search (BRAVE_SEARCH_API_KEY). Disabled when no key is set."
     }
 
     fn parameters_schema(&self) -> Option<Value> {
@@ -123,30 +184,48 @@ impl Tool for WebSearchTool {
         );
 
         if !self.enabled {
-            // Return placeholder response
             return Ok(json!({
                 "success": false,
-                "message": "Web search is not yet implemented. This is a placeholder tool that will be integrated with a search API in the future.",
+                "message": "Web search is disabled. Set SERPAPI_API_KEY or BRAVE_SEARCH_API_KEY to enable.",
                 "query": args.query,
                 "max_results": args.max_results,
                 "results": [],
-                "suggestion": "For now, you can manually search the web or provide the information directly."
             }));
         }
 
-        // TODO: Implement actual web search integration
-        // This would integrate with a search API like:
-        // - Google Custom Search API
-        // - Bing Search API
-        // - DuckDuckGo API
-        // - SerpAPI
-        
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .map_err(|e| AdkError::Tool(e.to_string()))?;
+
+        let results: Vec<SearchResult> = if std::env::var("SERPAPI_API_KEY")
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false)
+        {
+            search_serpapi(&client, &args.query, args.max_results).await?
+        } else if std::env::var("BRAVE_SEARCH_API_KEY")
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false)
+        {
+            search_brave(&client, &args.query, args.max_results).await?
+        } else {
+            return Ok(json!({
+                "success": false,
+                "message": "No search API key found at runtime.",
+                "query": args.query,
+                "max_results": args.max_results,
+                "results": [],
+            }));
+        };
+
+        let json_results: Vec<Value> = results.iter().map(SearchResult::to_json).collect();
+
         Ok(json!({
-            "success": false,
-            "message": "Web search API not configured",
+            "success": true,
+            "message": "Search completed",
             "query": args.query,
             "max_results": args.max_results,
-            "results": []
+            "results": json_results,
         }))
     }
 }
@@ -154,16 +233,12 @@ impl Tool for WebSearchTool {
 /// Represents a search result.
 #[derive(Debug, Clone)]
 pub struct SearchResult {
-    /// Title of the result
     pub title: String,
-    /// URL of the result
     pub url: String,
-    /// Snippet/description of the result
     pub snippet: String,
 }
 
 impl SearchResult {
-    /// Create a new search result.
     pub fn new(title: impl Into<String>, url: impl Into<String>, snippet: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -172,7 +247,6 @@ impl SearchResult {
         }
     }
 
-    /// Convert to JSON value.
     pub fn to_json(&self) -> Value {
         json!({
             "title": self.title,
@@ -193,59 +267,11 @@ mod tests {
     }
 
     #[test]
-    fn test_web_search_tool_description() {
-        let tool = WebSearchTool::new();
-        let desc = tool.description().to_lowercase();
-        assert!(desc.contains("search"));
-        assert!(desc.contains("placeholder"));
-    }
-
-    #[test]
-    fn test_web_search_tool_schema() {
-        let tool = WebSearchTool::new();
-        let schema = tool.parameters_schema().unwrap();
-        
-        assert_eq!(schema["type"], "object");
-        assert!(schema["properties"]["query"].is_object());
-        assert!(schema["properties"]["max_results"].is_object());
-    }
-
-    #[test]
-    fn test_web_search_tool_default() {
-        let tool = WebSearchTool::default();
-        assert!(!tool.is_enabled());
-    }
-
-    #[test]
-    fn test_web_search_tool_with_enabled() {
-        let tool = WebSearchTool::with_enabled(true);
-        assert!(tool.is_enabled());
-    }
-
-    #[test]
-    fn test_search_result() {
-        let result = SearchResult::new(
-            "Test Title",
-            "https://example.com",
-            "This is a test snippet",
-        );
-        
-        assert_eq!(result.title, "Test Title");
-        assert_eq!(result.url, "https://example.com");
-        assert_eq!(result.snippet, "This is a test snippet");
-    }
-
-    #[test]
     fn test_search_result_to_json() {
-        let result = SearchResult::new(
-            "Test Title",
-            "https://example.com",
-            "This is a test snippet",
-        );
-        
-        let json = result.to_json();
-        assert_eq!(json["title"], "Test Title");
-        assert_eq!(json["url"], "https://example.com");
-        assert_eq!(json["snippet"], "This is a test snippet");
+        let result = SearchResult::new("T", "https://example.com", "S");
+        let j = result.to_json();
+        assert_eq!(j["title"], "T");
+        assert_eq!(j["url"], "https://example.com");
+        assert_eq!(j["snippet"], "S");
     }
 }

@@ -4,7 +4,7 @@ This directory contains example prompts and their expected output structures to 
 
 ## Directory Structure
 
-```
+```text
 examples/
 ├── README.md                    # This file
 ├── prompts/                     # Example prompts for different project types
@@ -40,6 +40,28 @@ After Ralph completes, compare the generated files with the examples in `outputs
 ### 3. Customize for Your Needs
 
 Use these examples as templates for your own project prompts. The more detail you provide, the better Ralph can understand your requirements.
+
+## Rust Municipal R&D Assistant Example
+
+This repository now includes a runnable Rust MVP at:
+
+- `examples/municipal-rnd-assistant-rust`
+
+It demonstrates:
+
+- municipal candidate dossier research pipeline scaffolding
+- candidate filing reconciliation against dossier directories
+- semantic-convention aligned logs for:
+  - A2A code communication (`code.*`)
+  - artifact registry attributes (`artifact.*`)
+  - DB telemetry (`server.*`, `db.*`, `error.type`)
+
+Run:
+
+```bash
+cd examples/municipal-rnd-assistant-rust
+cargo run -- --research-root /Users/sweeden/research_paper --output-dir output run-all
+```
 
 ## Prompt Writing Tips
 

@@ -10,6 +10,7 @@
 //! - `output_key` to store PRD in session state for downstream agents
 
 use crate::models::ModelConfig;
+use crate::models::config::DEFAULT_OLLAMA_MODEL;
 use crate::{RalphError, Result};
 use adk_rust::agent::LlmAgentBuilder;
 use adk_rust::{Agent, Llm};
@@ -48,7 +49,6 @@ Match the complexity of your output to the user's request:
 - This should be a short, lowercase, kebab-case name suitable for a directory (e.g. "weather-cli", "todo-api")
 - Derive it naturally from the project name
 "#;
-
 
 /// Result of PRD generation, includes the document and the project directory.
 #[derive(Debug, Clone)]
@@ -124,9 +124,7 @@ impl Default for PrdAgentBuilder {
     fn default() -> Self {
         Self {
             model: None,
-            model_config: ModelConfig::new("gemini", "gemini-3.1-pro-preview")
-                .with_fallback("gemini-3.1-flash-preview")
-                .with_fallback("gemini-2.5-flash"),
+            model_config: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
             output_path: PathBuf::from("prd.md"),
             project_path: PathBuf::from("."),
         }
@@ -252,20 +250,19 @@ impl PrdAgentBuilder {
     }
 }
 
-
 /// Create an LLM model from configuration with fallback support.
 async fn create_model_from_config(config: &ModelConfig) -> Result<Arc<dyn Llm>> {
-    use std::env;
-
     let mut errors = Vec::new();
-    
+
     let all_models = std::iter::once(config.model_name.clone())
         .chain(config.fallback_model_names.clone())
         .collect::<Vec<_>>();
 
     for model_name in all_models {
-        let result = try_create_model(&config.provider, &model_name).await;
-        
+        let mut attempt = config.clone();
+        attempt.model_name = model_name.clone();
+        let result = crate::models::create_llm_from_config(&attempt).await;
+
         match result {
             Ok(model) => {
                 if model_name != config.model_name {
@@ -279,7 +276,8 @@ async fn create_model_from_config(config: &ModelConfig) -> Result<Arc<dyn Llm>> 
         }
     }
 
-    let error_summary = errors.iter()
+    let error_summary = errors
+        .iter()
         .map(|(name, e)| format!("{}: {}", name, e))
         .collect::<Vec<_>>()
         .join("; ");
@@ -290,63 +288,6 @@ async fn create_model_from_config(config: &ModelConfig) -> Result<Arc<dyn Llm>> 
     })
 }
 
-async fn try_create_model(provider: &str, model_name: &str) -> Result<Arc<dyn Llm>> {
-    use std::env;
-
-    match provider.to_lowercase().as_str() {
-        "anthropic" => {
-            use adk_rust::model::anthropic::{AnthropicClient, AnthropicConfig};
-
-            let api_key = env::var("ANTHROPIC_API_KEY").map_err(|_| {
-                RalphError::Configuration("ANTHROPIC_API_KEY environment variable not set".into())
-            })?;
-            let anthropic_config = AnthropicConfig::new(api_key, model_name);
-            let client = AnthropicClient::new(anthropic_config).map_err(|e| RalphError::Model {
-                provider: "anthropic".to_string(),
-                message: e.to_string(),
-            })?;
-            Ok(Arc::new(client))
-        }
-        "openai" => {
-            use adk_rust::model::openai::{OpenAIClient, OpenAIConfig};
-
-            let api_key = env::var("OPENAI_API_KEY").map_err(|_| {
-                RalphError::Configuration("OPENAI_API_KEY environment variable not set".into())
-            })?;
-            let openai_config = OpenAIConfig::new(api_key, model_name);
-            let client = OpenAIClient::new(openai_config).map_err(|e| RalphError::Model {
-                provider: "openai".to_string(),
-                message: e.to_string(),
-            })?;
-            Ok(Arc::new(client))
-        }
-        "gemini" => {
-            use adk_rust::model::GeminiModel;
-
-            let api_key = env::var("GEMINI_API_KEY")
-                .or_else(|_| env::var("GOOGLE_API_KEY"))
-                .map_err(|_| {
-                    RalphError::Configuration(
-                        "GEMINI_API_KEY or GOOGLE_API_KEY environment variable not set".into(),
-                    )
-                })?;
-            let client = GeminiModel::new(api_key, model_name).map_err(|e| {
-                RalphError::Model {
-                    provider: "gemini".to_string(),
-                    message: e.to_string(),
-                }
-            })?;
-            Ok(Arc::new(client))
-        }
-        _ => {
-            Err(RalphError::Configuration(format!(
-                "Unsupported model provider: {}. Supported: anthropic, openai, gemini",
-                provider
-            )))
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,7 +296,8 @@ mod tests {
     fn test_prd_agent_builder_defaults() {
         let builder = PrdAgentBuilder::default();
         assert!(builder.model.is_none());
-        assert_eq!(builder.model_config.provider, "gemini");
+        assert_eq!(builder.model_config.provider, "ollama");
+        assert_eq!(builder.model_config.model_name, DEFAULT_OLLAMA_MODEL);
         assert_eq!(builder.output_path, PathBuf::from("prd.md"));
         assert_eq!(builder.project_path, PathBuf::from("."));
     }
@@ -382,7 +324,6 @@ mod tests {
     }
 }
 
-
 impl PrdAgent {
     /// Generate a PRD from a user prompt by running the agent.
     ///
@@ -392,9 +333,9 @@ impl PrdAgent {
     /// 3. Creates the project folder and writes the PRD inside it
     /// 4. Returns the parsed PRD document and project directory path
     pub async fn generate(&self, prompt: &str) -> Result<PrdResult> {
-        use adk_rust::{Content, Part};
         use adk_rust::runner::{Runner, RunnerConfig};
         use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
+        use adk_rust::{Content, Part};
         use futures::StreamExt;
 
         // Create session service
@@ -425,7 +366,8 @@ impl PrdAgent {
             plugin_manager: None,
             compaction_config: None,
             run_config: None,
-        }).map_err(|e| RalphError::Agent {
+        })
+        .map_err(|e| RalphError::Agent {
             agent: "prd".to_string(),
             message: e.to_string(),
         })?;
@@ -470,14 +412,13 @@ impl PrdAgent {
         }
 
         // Parse the JSON response (supports raw JSON or fenced markdown JSON)
-        let prd_json: serde_json::Value = parse_json_response(&response_text)
-            .map_err(|e| {
-                RalphError::Prd(format!(
-                    "Failed to parse PRD JSON: {} - Response: {}",
-                    e,
-                    &response_text[..response_text.len().min(500)]
-                ))
-            })?;
+        let prd_json: serde_json::Value = parse_json_response(&response_text).map_err(|e| {
+            RalphError::Prd(format!(
+                "Failed to parse PRD JSON: {} - Response: {}",
+                e,
+                &response_text[..response_text.len().min(500)]
+            ))
+        })?;
 
         // Convert JSON to PrdDocument
         let prd = json_to_prd_document(&prd_json)?;
@@ -493,7 +434,9 @@ impl PrdAgent {
         if project_dir.exists() {
             let mut counter = 2u32;
             loop {
-                let candidate = self.project_path.join(format!("{}-{}", folder_name, counter));
+                let candidate = self
+                    .project_path
+                    .join(format!("{}-{}", folder_name, counter));
                 if !candidate.exists() {
                     project_dir = candidate;
                     break;
@@ -502,8 +445,13 @@ impl PrdAgent {
             }
         }
 
-        std::fs::create_dir_all(&project_dir)
-            .map_err(|e| RalphError::Prd(format!("Failed to create project folder '{}': {}", project_dir.display(), e)))?;
+        std::fs::create_dir_all(&project_dir).map_err(|e| {
+            RalphError::Prd(format!(
+                "Failed to create project folder '{}': {}",
+                project_dir.display(),
+                e
+            ))
+        })?;
 
         // Write the PRD as markdown inside the project folder
         let prd_path = project_dir.join("prd.md");
@@ -524,10 +472,7 @@ fn json_to_prd_document(json: &serde_json::Value) -> Result<crate::models::PrdDo
         .unwrap_or("Untitled Project")
         .to_string();
 
-    let overview = json["overview"]
-        .as_str()
-        .unwrap_or("")
-        .to_string();
+    let overview = json["overview"].as_str().unwrap_or("").to_string();
 
     let user_stories: Vec<UserStory> = json["user_stories"]
         .as_array()
@@ -540,19 +485,17 @@ fn json_to_prd_document(json: &serde_json::Value) -> Result<crate::models::PrdDo
                         story["story"].as_str().unwrap_or(""),
                         story["priority"].as_i64().unwrap_or(3) as u32,
                     );
-                    
+
                     // Add acceptance criteria
                     if let Some(criteria) = story["acceptance_criteria"].as_array() {
                         for (i, crit) in criteria.iter().enumerate() {
                             if let Some(text) = crit.as_str() {
-                                us.acceptance_criteria.push(AcceptanceCriterion::new(
-                                    (i + 1).to_string(),
-                                    text,
-                                ));
+                                us.acceptance_criteria
+                                    .push(AcceptanceCriterion::new((i + 1).to_string(), text));
                             }
                         }
                     }
-                    
+
                     us
                 })
                 .collect()

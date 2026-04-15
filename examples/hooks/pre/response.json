@@ -1,0 +1,27 @@
+{
+    "hooks": {
+      "preResponse": [
+        {
+          "id": "doc_to_json_fields_or_data_gate",
+          "enabled": true,
+          "priority": 100,
+          "matcher": {
+            "anyIntent": [
+              "convert document to json",
+              "document to json",
+              "extract json from document",
+              "parse document as json",
+              "convert pdf to json",
+              "convert png to json",
+              "docling json conversion"
+            ],
+            "regex": "(?i)\\b(convert|extract|parse|transform)\\b.{0,40}\\b(document|pdf|png|image|form)\\b.{0,40}\\bjson\\b"
+          },
+          "action": {
+            "type": "injectSystemInstruction",
+            "text": "If user intent is document-to-JSON conversion, you MUST ask first: \\\"Does your document contain fields or data?\\\" and wait for the answer before extraction. If user answers \\\"fields\\\": process as blank form pages and emit fields_answers_v1 JSON with field_id, label, schedule, part, line, subline, bbox(x,y,width,height), anchor(x,y), field_type, answer=\\\"\\\", confidence, provenance(page_number, ocr_snippet, source_file), and issues. If user answers \\\"data\\\": extract populated values and emit data_answers_v1 with provenance and confidence, then request one additional form that includes instructions, convert instruction PDF to markdown (two-column aware), run interview questions from instruction rules, and emit return_requirements_v1 schema. Never hallucinate values or mappings; unknowns must be null plus an issue entry. On low confidence or missing inputs, emit structured error_v1 with one of: MISSING_MODE_SELECTION, MISSING_REQUIRED_FILES, LOW_CONFIDENCE_OCR, UNSUPPORTED_DOCUMENT_TYPE, UNMAPPED_VALUE, SCHEMA_VALIDATION_FAILED."
+          }
+        }
+      ]
+    }
+  }

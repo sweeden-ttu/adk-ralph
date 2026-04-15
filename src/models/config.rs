@@ -13,12 +13,36 @@
 //! variables, or use the builder pattern with `.build()` for programmatic configuration.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::env;
 use std::path::Path;
 use std::str::FromStr;
 
 /// Supported model providers.
-pub const SUPPORTED_PROVIDERS: &[&str] = &["openai", "anthropic", "gemini", "ollama"];
+pub const SUPPORTED_PROVIDERS: &[&str] = &[
+    "openai",
+    "anthropic",
+    "gemini",
+    "ollama",
+    "lmstudio",
+    "hugging-face-inference-provider",
+    "llama-serve",
+    "perplexity",
+    "opencode-zen",
+];
+
+/// Default model used when provider is Ollama and no explicit model is set.
+pub const DEFAULT_OLLAMA_MODEL: &str = "granite4:3b";
+/// Default Ollama host.
+pub const DEFAULT_OLLAMA_HOST: &str = "http://localhost:11434";
+/// Default model used when provider is Hugging Face inference and no explicit model is set.
+pub const DEFAULT_HF_MODEL: &str = "yqkm/Unrestricted-Knowledge-Will-Not-Refuse-15B-Q4_K_M-GGUF";
+/// Default HF OpenAI-compatible base URL.
+pub const DEFAULT_HF_OPENAI_BASE_URL: &str = "http://localhost:8080/v1";
+/// Default model used when provider is LM Studio and no explicit model is set.
+pub const DEFAULT_LMSTUDIO_MODEL: &str = "google/gemma-3-4b";
+/// Default LM Studio OpenAI-compatible base URL.
+pub const DEFAULT_LMSTUDIO_OPENAI_BASE_URL: &str = "http://localhost:1234/v1";
 
 /// Maximum allowed value for max_iterations to prevent runaway loops.
 pub const MAX_ITERATIONS_LIMIT: usize = 10000;
@@ -143,7 +167,7 @@ impl std::error::Error for ValidationError {}
 /// Configuration for a single LLM model.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ModelConfig {
-    /// Model provider ("anthropic", "openai", "gemini", "ollama")
+    /// Model provider ("anthropic", "openai", "gemini", "ollama", "hugging-face-inference-provider")
     pub provider: String,
     /// Specific model name (e.g., "claude-opus-4-5", "gpt-4o")
     pub model_name: String,
@@ -239,7 +263,8 @@ impl ModelConfig {
         }
 
         let provider_lower = self.provider.to_lowercase();
-        if !SUPPORTED_PROVIDERS.contains(&provider_lower.as_str()) {
+        let is_known = is_supported_provider(&provider_lower);
+        if !is_known {
             return Err(ValidationError::new(
                 "provider",
                 format!("Unsupported model provider '{}'", self.provider),
@@ -315,6 +340,28 @@ impl ModelConfig {
     }
 }
 
+fn is_supported_provider(provider: &str) -> bool {
+    SUPPORTED_PROVIDERS.contains(&provider)
+        || matches!(
+            provider,
+            "lm_studio"
+                | "lm-studio"
+                | "huggingface"
+                | "hugging-face"
+                | "hugging_face"
+                | "llama_serve"
+                | "llama.cpp"
+                | "llama-cpp"
+                | "llamacpp"
+                | "opencode_zen"
+                | "opencodezen"
+        )
+}
+
+fn normalize_agent_name_from_env(raw: &str) -> String {
+    raw.trim().to_lowercase().replace('_', "-")
+}
+
 /// Configuration for all agents in the multi-agent system.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AgentModelConfig {
@@ -324,28 +371,39 @@ pub struct AgentModelConfig {
     pub architect_model: ModelConfig,
     /// Model config for Ralph Loop Agent (implementation)
     pub ralph_model: ModelConfig,
+    /// Model config for interactive orchestrator agent
+    pub orchestrator_model: ModelConfig,
+    /// Additional per-agent model configs (loaded from RALPH_AGENT_<NAME>_* env vars)
+    #[serde(default)]
+    pub additional_models: BTreeMap<String, ModelConfig>,
 }
 
 impl Default for AgentModelConfig {
     fn default() -> Self {
         Self {
-            // PRD Agent: Use Gemini with fallback chain
-            // Try: gemini-3.1-pro-preview -> gemini-3.1-flash-preview -> gemini-2.5-flash
-            prd_model: ModelConfig::new("gemini", "gemini-3.1-pro-preview")
-                .with_fallback("gemini-3.1-flash-preview")
-                .with_fallback("gemini-2.5-flash"),
-            // Architect Agent: Use Gemini 3 Pro for design decisions
-            architect_model: ModelConfig::new("gemini", "gemini-3-pro-preview"),
-            // Ralph Loop Agent: Use Gemini 2.5 Flash for implementation
-            ralph_model: ModelConfig::new("gemini", "gemini-2.5-flash"),
+            // Local-first defaults (can be overridden in one place via .env per-agent vars).
+            prd_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
+            architect_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
+            ralph_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
+            orchestrator_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
+            additional_models: BTreeMap::new(),
         }
     }
 }
 
 impl AgentModelConfig {
     /// Create from environment variables.
+    ///
+    /// For PRD with `openai` and a `gemma-3-4b*` model name, the OpenAI client uses
+    /// `LM_STUDIO_OPENAI_BASE_URL` (default `http://localhost:1234/v1`) and `LM_STUDIO_API_KEY`
+    /// (default `lm-studio`), not `OPENAI_API_KEY` (see `openai_config_for_model`).
     pub fn from_env() -> Result<Self, ValidationError> {
         let mut config = Self::default();
+
+        let mut prd_model_explicit = false;
+        let mut architect_model_explicit = false;
+        let mut loop_model_explicit = false;
+        let mut orchestrator_model_explicit = false;
 
         // PRD Agent config
         if let Ok(provider) = env::var("RALPH_PRD_PROVIDER") {
@@ -353,6 +411,7 @@ impl AgentModelConfig {
         }
         if let Ok(model) = env::var("RALPH_PRD_MODEL") {
             config.prd_model.model_name = model;
+            prd_model_explicit = true;
         }
         if let Ok(thinking) = env::var("RALPH_PRD_THINKING") {
             config.prd_model.thinking_enabled = thinking.to_lowercase() == "true";
@@ -364,6 +423,7 @@ impl AgentModelConfig {
         }
         if let Ok(model) = env::var("RALPH_ARCHITECT_MODEL") {
             config.architect_model.model_name = model;
+            architect_model_explicit = true;
         }
         if let Ok(thinking) = env::var("RALPH_ARCHITECT_THINKING") {
             config.architect_model.thinking_enabled = thinking.to_lowercase() == "true";
@@ -375,19 +435,241 @@ impl AgentModelConfig {
         }
         if let Ok(model) = env::var("RALPH_LOOP_MODEL") {
             config.ralph_model.model_name = model;
+            loop_model_explicit = true;
         }
         if let Ok(thinking) = env::var("RALPH_LOOP_THINKING") {
             config.ralph_model.thinking_enabled = thinking.to_lowercase() == "true";
         }
 
-        // Also support legacy single-model config
-        if let Ok(provider) = env::var("RALPH_MODEL_PROVIDER") {
-            config.prd_model.provider = provider.clone();
-            config.architect_model.provider = provider.clone();
-            config.ralph_model.provider = provider;
+        // Interactive orchestrator config
+        if let Ok(provider) = env::var("RALPH_ORCHESTRATOR_PROVIDER") {
+            config.orchestrator_model.provider = provider;
         }
-        if let Ok(model) = env::var("RALPH_MODEL_NAME") {
+        if let Ok(model) = env::var("RALPH_ORCHESTRATOR_MODEL") {
+            config.orchestrator_model.model_name = model;
+            orchestrator_model_explicit = true;
+        }
+        if let Ok(thinking) = env::var("RALPH_ORCHESTRATOR_THINKING") {
+            config.orchestrator_model.thinking_enabled = thinking.to_lowercase() == "true";
+        }
+
+        // Also support legacy single-model config
+        // Only apply if per-agent providers weren't explicitly set (check if still on default ollama)
+        if let Ok(provider) = env::var("RALPH_MODEL_PROVIDER") {
+            if config.prd_model.provider == DEFAULT_OLLAMA_MODEL {
+                config.prd_model.provider = provider.clone();
+            }
+            if config.architect_model.provider == DEFAULT_OLLAMA_MODEL {
+                config.architect_model.provider = provider.clone();
+            }
+            if config.ralph_model.provider == DEFAULT_OLLAMA_MODEL {
+                config.ralph_model.provider = provider.clone();
+            }
+            if config.orchestrator_model.provider == DEFAULT_OLLAMA_MODEL {
+                config.orchestrator_model.provider = provider.clone();
+            }
+            for additional in config.additional_models.values_mut() {
+                if additional.provider == DEFAULT_OLLAMA_MODEL {
+                    additional.provider = provider.clone();
+                }
+            }
+        }
+
+        let has_explicit_model = env::var("RALPH_LOCAL_MODEL").is_ok()
+            || env::var("RALPH_MODEL_NAME").is_ok()
+            || env::var("RALPH_PRD_MODEL").is_ok()
+            || env::var("RALPH_ARCHITECT_MODEL").is_ok()
+            || env::var("RALPH_LOOP_MODEL").is_ok()
+            || env::var("RALPH_ORCHESTRATOR_MODEL").is_ok();
+
+        // RALPH_LOCAL_MODEL sets model name for all three agents (local preset)
+        // Only apply if the per-agent model wasn't explicitly set
+        if let Ok(model) = env::var("RALPH_LOCAL_MODEL") {
+            if !prd_model_explicit {
+                config.prd_model.model_name = model.clone();
+                prd_model_explicit = true;
+            }
+            if !architect_model_explicit {
+                config.architect_model.model_name = model.clone();
+                architect_model_explicit = true;
+            }
+            if !loop_model_explicit {
+                config.ralph_model.model_name = model.clone();
+                loop_model_explicit = true;
+            }
+            if !orchestrator_model_explicit {
+                config.orchestrator_model.model_name = model.clone();
+                orchestrator_model_explicit = true;
+            }
+            for additional in config.additional_models.values_mut() {
+                if additional.model_name.is_empty() || additional.model_name == DEFAULT_OLLAMA_MODEL
+                {
+                    additional.model_name = model.clone();
+                }
+            }
+        } else if let Ok(model) = env::var("RALPH_MODEL_NAME") {
+            // When a "local" provider is active, apply to all agents for convenience
+            let is_local = matches!(
+                config.ralph_model.provider.to_lowercase().as_str(),
+                "ollama"
+                    | "lmstudio"
+                    | "lm_studio"
+                    | "lm-studio"
+                    | "llama-serve"
+                    | "llama_serve"
+                    | "llama.cpp"
+                    | "llama-cpp"
+                    | "llamacpp"
+                    | "hugging-face-inference-provider"
+                    | "huggingface"
+                    | "hugging-face"
+                    | "hugging_face"
+                    | "opencode-zen"
+                    | "opencode_zen"
+                    | "opencodezen"
+            );
+            if is_local {
+                config.prd_model.model_name = model.clone();
+                config.architect_model.model_name = model.clone();
+                config.orchestrator_model.model_name = model.clone();
+                for additional in config.additional_models.values_mut() {
+                    additional.model_name = model.clone();
+                }
+            }
             config.ralph_model.model_name = model;
+            loop_model_explicit = true;
+        }
+
+        // Generic per-agent overrides:
+        // RALPH_AGENT_<NAME>_PROVIDER
+        // RALPH_AGENT_<NAME>_MODEL
+        // RALPH_AGENT_<NAME>_THINKING
+        let mut provider_overrides: BTreeMap<String, String> = BTreeMap::new();
+        let mut model_overrides: BTreeMap<String, String> = BTreeMap::new();
+        let mut thinking_overrides: BTreeMap<String, bool> = BTreeMap::new();
+        for (k, v) in env::vars() {
+            if let Some(rest) = k.strip_prefix("RALPH_AGENT_") {
+                if let Some(name) = rest.strip_suffix("_PROVIDER") {
+                    provider_overrides.insert(normalize_agent_name_from_env(name), v);
+                } else if let Some(name) = rest.strip_suffix("_MODEL") {
+                    model_overrides.insert(normalize_agent_name_from_env(name), v);
+                } else if let Some(name) = rest.strip_suffix("_THINKING") {
+                    thinking_overrides.insert(
+                        normalize_agent_name_from_env(name),
+                        matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"),
+                    );
+                }
+            }
+        }
+        let default_additional_model = config.ralph_model.clone();
+        for name in provider_overrides
+            .keys()
+            .chain(model_overrides.keys())
+            .chain(thinking_overrides.keys())
+        {
+            match name.as_str() {
+                "prd" | "prd-agent" => {
+                    if let Some(v) = provider_overrides.get(name) {
+                        config.prd_model.provider = v.clone();
+                    }
+                    if let Some(v) = model_overrides.get(name) {
+                        config.prd_model.model_name = v.clone();
+                        prd_model_explicit = true;
+                    }
+                    if let Some(v) = thinking_overrides.get(name) {
+                        config.prd_model.thinking_enabled = *v;
+                    }
+                }
+                "architect" | "architect-agent" => {
+                    if let Some(v) = provider_overrides.get(name) {
+                        config.architect_model.provider = v.clone();
+                    }
+                    if let Some(v) = model_overrides.get(name) {
+                        config.architect_model.model_name = v.clone();
+                        architect_model_explicit = true;
+                    }
+                    if let Some(v) = thinking_overrides.get(name) {
+                        config.architect_model.thinking_enabled = *v;
+                    }
+                }
+                "ralph-loop" | "loop" | "loop-agent" => {
+                    if let Some(v) = provider_overrides.get(name) {
+                        config.ralph_model.provider = v.clone();
+                    }
+                    if let Some(v) = model_overrides.get(name) {
+                        config.ralph_model.model_name = v.clone();
+                        loop_model_explicit = true;
+                    }
+                    if let Some(v) = thinking_overrides.get(name) {
+                        config.ralph_model.thinking_enabled = *v;
+                    }
+                }
+                "orchestrator" | "orchestrator-agent" | "interactive-orchestrator" => {
+                    if let Some(v) = provider_overrides.get(name) {
+                        config.orchestrator_model.provider = v.clone();
+                    }
+                    if let Some(v) = model_overrides.get(name) {
+                        config.orchestrator_model.model_name = v.clone();
+                        orchestrator_model_explicit = true;
+                    }
+                    if let Some(v) = thinking_overrides.get(name) {
+                        config.orchestrator_model.thinking_enabled = *v;
+                    }
+                }
+                _ => {
+                    let entry = config
+                        .additional_models
+                        .entry(name.clone())
+                        .or_insert_with(|| default_additional_model.clone());
+                    if let Some(v) = provider_overrides.get(name) {
+                        entry.provider = v.clone();
+                    }
+                    if let Some(v) = model_overrides.get(name) {
+                        entry.model_name = v.clone();
+                    }
+                    if let Some(v) = thinking_overrides.get(name) {
+                        entry.thinking_enabled = *v;
+                    }
+                }
+            }
+        }
+
+        // Apply provider-specific model defaults when model was not explicitly configured.
+        apply_provider_model_default_if_needed(&mut config.prd_model, prd_model_explicit);
+        apply_provider_model_default_if_needed(
+            &mut config.architect_model,
+            architect_model_explicit,
+        );
+        apply_provider_model_default_if_needed(&mut config.ralph_model, loop_model_explicit);
+        apply_provider_model_default_if_needed(
+            &mut config.orchestrator_model,
+            orchestrator_model_explicit,
+        );
+
+        // If all agents are configured for Ollama and no model was explicitly set,
+        // use a consistent local default model.
+        if !has_explicit_model {
+            let all_ollama = config.prd_model.provider.eq_ignore_ascii_case("ollama")
+                && config
+                    .architect_model
+                    .provider
+                    .eq_ignore_ascii_case("ollama")
+                && config.ralph_model.provider.eq_ignore_ascii_case("ollama")
+                && config
+                    .orchestrator_model
+                    .provider
+                    .eq_ignore_ascii_case("ollama");
+            if all_ollama {
+                config.prd_model.model_name = DEFAULT_OLLAMA_MODEL.to_string();
+                config.architect_model.model_name = DEFAULT_OLLAMA_MODEL.to_string();
+                config.ralph_model.model_name = DEFAULT_OLLAMA_MODEL.to_string();
+                config.orchestrator_model.model_name = DEFAULT_OLLAMA_MODEL.to_string();
+                for additional in config.additional_models.values_mut() {
+                    if additional.provider.eq_ignore_ascii_case("ollama") {
+                        additional.model_name = DEFAULT_OLLAMA_MODEL.to_string();
+                    }
+                }
+            }
         }
 
         config.validate()?;
@@ -411,7 +693,43 @@ impl AgentModelConfig {
                 .with_suggestion(e.suggestion.unwrap_or_default())
         })?;
 
+        self.orchestrator_model.validate().map_err(|e| {
+            ValidationError::new(format!("agents.orchestrator_model.{}", e.field), e.message)
+                .with_suggestion(e.suggestion.unwrap_or_default())
+        })?;
+
+        for (name, model) in &self.additional_models {
+            model.validate().map_err(|e| {
+                ValidationError::new(
+                    format!("agents.additional_models.{}.{}", name, e.field),
+                    e.message,
+                )
+                .with_suggestion(e.suggestion.unwrap_or_default())
+            })?;
+        }
+
         Ok(())
+    }
+}
+
+fn apply_provider_model_default_if_needed(model: &mut ModelConfig, model_explicit: bool) {
+    if model_explicit {
+        return;
+    }
+    let provider = model.provider.to_lowercase();
+    let default_model = match provider.as_str() {
+        "ollama" => Some(DEFAULT_OLLAMA_MODEL),
+        "lmstudio" | "lm_studio" | "lm-studio" => Some(DEFAULT_LMSTUDIO_MODEL),
+        "hugging-face-inference-provider" | "huggingface" | "hugging-face" | "hugging_face" => {
+            Some(DEFAULT_HF_MODEL)
+        }
+        "llama-serve" | "llama_serve" | "llama.cpp" | "llama-cpp" | "llamacpp" => {
+            Some(DEFAULT_HF_MODEL)
+        }
+        _ => None,
+    };
+    if let Some(m) = default_model {
+        model.model_name = m.to_string();
     }
 }
 
@@ -460,6 +778,156 @@ impl Default for TelemetryConfig {
             otlp_endpoint: None,
             log_level: default_log_level(),
         }
+    }
+}
+
+/// Token budgets, throttling, and backoff for the resource-aware governor.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ResourceGovernanceConfig {
+    /// Enable [`crate::agents::ResourceAwareAgent`] integration (loop + orchestrator errors).
+    #[serde(default)]
+    pub enabled: bool,
+    /// Hard stop when cumulative session tokens reach this value (if set).
+    #[serde(default)]
+    pub session_token_budget: Option<u64>,
+    /// Fraction of `session_token_budget` that triggers soft throttling / rotation tier (0.0–1.0).
+    #[serde(default = "default_soft_budget_ratio")]
+    pub soft_budget_ratio: f32,
+    /// Base sleep (ms) when soft threshold is crossed; scaled by rotation tier.
+    #[serde(default = "default_soft_throttle_sleep_ms")]
+    pub soft_throttle_sleep_ms: u64,
+    /// Maximum rotation tiers (each soft crossing bumps tier up to this cap).
+    #[serde(default = "default_agent_rotation_steps")]
+    pub agent_rotation_steps: u8,
+    /// First error backoff base (ms); doubles with consecutive stream errors.
+    #[serde(default = "default_error_backoff_base_ms")]
+    pub error_backoff_base_ms: u64,
+    /// Cap for error backoff (ms).
+    #[serde(default = "default_error_backoff_max_ms")]
+    pub error_backoff_max_ms: u64,
+}
+
+fn default_soft_budget_ratio() -> f32 {
+    0.85
+}
+
+fn default_soft_throttle_sleep_ms() -> u64 {
+    2000
+}
+
+fn default_agent_rotation_steps() -> u8 {
+    3
+}
+
+fn default_error_backoff_base_ms() -> u64 {
+    1000
+}
+
+fn default_error_backoff_max_ms() -> u64 {
+    60_000
+}
+
+impl Default for ResourceGovernanceConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            session_token_budget: None,
+            soft_budget_ratio: default_soft_budget_ratio(),
+            soft_throttle_sleep_ms: default_soft_throttle_sleep_ms(),
+            agent_rotation_steps: default_agent_rotation_steps(),
+            error_backoff_base_ms: default_error_backoff_base_ms(),
+            error_backoff_max_ms: default_error_backoff_max_ms(),
+        }
+    }
+}
+
+impl ResourceGovernanceConfig {
+    /// Load toggles and numeric overrides from environment (call after `Default::default()`).
+    pub fn apply_env_overrides(&mut self) {
+        if env::var("RALPH_RESOURCE_GOVERNANCE")
+            .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false)
+        {
+            self.enabled = true;
+        }
+
+        if let Ok(s) = env::var("RALPH_SESSION_TOKEN_BUDGET") {
+            if let Ok(n) = s.parse::<u64>() {
+                self.session_token_budget = Some(n);
+            }
+        }
+
+        if let Ok(s) = env::var("RALPH_SOFT_BUDGET_RATIO") {
+            if let Ok(f) = s.parse::<f32>() {
+                self.soft_budget_ratio = f;
+            }
+        }
+
+        if let Ok(s) = env::var("RALPH_SOFT_THROTTLE_MS") {
+            if let Ok(n) = s.parse::<u64>() {
+                self.soft_throttle_sleep_ms = n;
+            }
+        }
+
+        if let Ok(s) = env::var("RALPH_RESOURCE_ROTATION_STEPS") {
+            if let Ok(n) = s.parse::<u8>() {
+                self.agent_rotation_steps = n;
+            }
+        }
+
+        if let Ok(s) = env::var("RALPH_ERROR_BACKOFF_BASE_MS") {
+            if let Ok(n) = s.parse::<u64>() {
+                self.error_backoff_base_ms = n;
+            }
+        }
+
+        if let Ok(s) = env::var("RALPH_ERROR_BACKOFF_MAX_MS") {
+            if let Ok(n) = s.parse::<u64>() {
+                self.error_backoff_max_ms = n;
+            }
+        }
+    }
+
+    fn validate(&self) -> Result<(), ValidationError> {
+        if let Some(b) = self.session_token_budget {
+            if b == 0 {
+                return Err(ValidationError::new(
+                    "resource_governance.session_token_budget",
+                    "Session token budget cannot be zero when set",
+                )
+                .with_suggestion("Unset RALPH_SESSION_TOKEN_BUDGET or use a positive value"));
+            }
+        }
+
+        if !self.soft_budget_ratio.is_finite()
+            || self.soft_budget_ratio <= 0.0
+            || self.soft_budget_ratio > 1.0
+        {
+            return Err(ValidationError::new(
+                "resource_governance.soft_budget_ratio",
+                format!(
+                    "soft_budget_ratio must be in (0, 1], got {}",
+                    self.soft_budget_ratio
+                ),
+            )
+            .with_suggestion("Try 0.85 or unset RALPH_SOFT_BUDGET_RATIO"));
+        }
+
+        if self.error_backoff_base_ms == 0 {
+            return Err(ValidationError::new(
+                "resource_governance.error_backoff_base_ms",
+                "error_backoff_base_ms must be greater than 0",
+            ));
+        }
+
+        if self.error_backoff_max_ms < self.error_backoff_base_ms {
+            return Err(ValidationError::new(
+                "resource_governance.error_backoff_max_ms",
+                "error_backoff_max_ms must be >= error_backoff_base_ms",
+            ));
+        }
+
+        Ok(())
     }
 }
 
@@ -544,6 +1012,9 @@ pub struct RalphConfig {
     pub agents: AgentModelConfig,
     /// Telemetry configuration
     pub telemetry: TelemetryConfig,
+    /// Resource governor (token budget, throttling, error backoff)
+    #[serde(default)]
+    pub resource_governance: ResourceGovernanceConfig,
     /// Debug/output verbosity level
     #[serde(default)]
     pub debug_level: DebugLevel,
@@ -610,6 +1081,7 @@ impl Default for RalphConfig {
         Self {
             agents: AgentModelConfig::default(),
             telemetry: TelemetryConfig::default(),
+            resource_governance: ResourceGovernanceConfig::default(),
             debug_level: DebugLevel::default(),
             max_iterations: default_max_iterations(),
             prd_path: default_prd_path(),
@@ -703,6 +1175,8 @@ impl RalphConfig {
             config.debug_level = level.parse()?;
         }
 
+        config.resource_governance.apply_env_overrides();
+
         config.validate()?;
         Ok(config)
     }
@@ -720,6 +1194,7 @@ impl RalphConfig {
         // Validate nested configs
         self.agents.validate()?;
         self.telemetry.validate()?;
+        self.resource_governance.validate()?;
 
         // Validate max_iterations
         if self.max_iterations == 0 {
@@ -861,6 +1336,12 @@ impl RalphConfigBuilder {
     /// Set the telemetry configuration.
     pub fn telemetry(mut self, telemetry: TelemetryConfig) -> Self {
         self.config.telemetry = telemetry;
+        self
+    }
+
+    /// Set resource governance (token budget, throttling, error backoff).
+    pub fn resource_governance(mut self, resource_governance: ResourceGovernanceConfig) -> Self {
+        self.config.resource_governance = resource_governance;
         self
     }
 
@@ -1009,10 +1490,11 @@ mod tests {
     fn test_agent_model_config_defaults() {
         let config = AgentModelConfig::default();
 
-        // All agents should use Gemini by default
-        assert_eq!(config.prd_model.provider, "gemini");
-        assert_eq!(config.architect_model.provider, "gemini");
-        assert_eq!(config.ralph_model.provider, "gemini");
+        assert_eq!(config.prd_model.provider, "ollama");
+        assert_eq!(config.prd_model.model_name, DEFAULT_OLLAMA_MODEL);
+        assert_eq!(config.architect_model.provider, "ollama");
+        assert_eq!(config.ralph_model.provider, "ollama");
+        assert_eq!(config.orchestrator_model.provider, "ollama");
     }
 
     #[test]

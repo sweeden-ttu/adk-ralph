@@ -1,8 +1,8 @@
 //! Tests for Ralph configuration.
 
 use adk_ralph::{
-    AgentModelConfig, ModelConfig, RalphConfig, TelemetryConfig, ValidationError,
-    MAX_ITERATIONS_LIMIT, MAX_RETRIES_LIMIT, MAX_TOKENS_LIMIT, SUPPORTED_PROVIDERS,
+    AgentModelConfig, MAX_ITERATIONS_LIMIT, MAX_RETRIES_LIMIT, MAX_TOKENS_LIMIT, ModelConfig,
+    RalphConfig, SUPPORTED_PROVIDERS, TelemetryConfig, ValidationError,
 };
 
 #[test]
@@ -54,10 +54,12 @@ fn test_model_config_builder_pattern() {
 fn test_agent_model_config_defaults() {
     let config = AgentModelConfig::default();
 
-    // All agents should use Gemini by default
-    assert_eq!(config.prd_model.provider, "gemini");
-    assert_eq!(config.architect_model.provider, "gemini");
-    assert_eq!(config.ralph_model.provider, "gemini");
+    // Local-first defaults are Ollama + granite4:3b for all built-in agents.
+    assert_eq!(config.prd_model.provider, "ollama");
+    assert_eq!(config.prd_model.model_name, "granite4:3b");
+    assert_eq!(config.architect_model.provider, "ollama");
+    assert_eq!(config.ralph_model.provider, "ollama");
+    assert_eq!(config.orchestrator_model.provider, "ollama");
 }
 
 #[test]
@@ -266,15 +268,15 @@ fn test_model_name_with_control_chars() {
 #[test]
 fn test_temperature_nan_and_infinity() {
     let mut config = ModelConfig::default();
-    
+
     config.temperature = f32::NAN;
     let err = config.validate().unwrap_err();
     assert_eq!(err.field, "temperature");
-    
+
     config.temperature = f32::INFINITY;
     let err = config.validate().unwrap_err();
     assert_eq!(err.field, "temperature");
-    
+
     config.temperature = f32::NEG_INFINITY;
     let err = config.validate().unwrap_err();
     assert_eq!(err.field, "temperature");

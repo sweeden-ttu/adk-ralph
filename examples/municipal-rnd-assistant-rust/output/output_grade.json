@@ -1,0 +1,18 @@
+{
+  "letter": "B",
+  "score": 80,
+  "breakdown": {
+    "coverage": 100,
+    "consistency": 37,
+    "testability": 96,
+    "telemetry": 90
+  },
+  "rationale": [
+    "Matched candidates: 22",
+    "Filing-only candidates: 0",
+    "Questions generated: 3",
+    "Experiments generated: 3",
+    "UI test cases generated: 22",
+    "Web search tasks generated: 22"
+  ]
+}

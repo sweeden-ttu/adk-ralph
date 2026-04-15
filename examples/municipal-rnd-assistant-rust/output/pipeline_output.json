@@ -1,0 +1,42 @@
+{
+  "generated_at": "2026-04-15T16:24:00.960016+00:00",
+  "focus_profile": "municipal_candidate_dossiers_and_filing_reconciliation",
+  "topic": "killeen municipal candidates",
+  "questions": [
+    {
+      "id": "q1",
+      "text": "Which municipal candidate dossiers are missing evidence for filing alignment? Topic: killeen municipal candidates",
+      "expected_outcome": "json"
+    },
+    {
+      "id": "q2",
+      "text": "What cleanup actions are needed to normalize candidate names and slugs?",
+      "expected_outcome": "json"
+    },
+    {
+      "id": "q3",
+      "text": "Which filing-linked candidates do not have dossier coverage?",
+      "expected_outcome": "json"
+    }
+  ],
+  "experiments": [
+    {
+      "question_id": "q1",
+      "test_case": "compare filing list against municipal dossier folders",
+      "route_primary": "rd-agent",
+      "route_secondary": "adk-ralph"
+    },
+    {
+      "question_id": "q2",
+      "test_case": "check deterministic slug normalization collisions",
+      "route_primary": "adk-ralph",
+      "route_secondary": "rd-agent"
+    },
+    {
+      "question_id": "q3",
+      "test_case": "emit mismatch and reconciliation report",
+      "route_primary": "rd-agent",
+      "route_secondary": "adk-ralph"
+    }
+  ]
+}
