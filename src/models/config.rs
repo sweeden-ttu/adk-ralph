@@ -42,7 +42,7 @@ pub const DEFAULT_HF_OPENAI_BASE_URL: &str = "http://localhost:8080/v1";
 /// Default model used when provider is LM Studio and no explicit model is set.
 pub const DEFAULT_LMSTUDIO_MODEL: &str = "openai/gpt-oss-20b";
 /// Default LM Studio OpenAI-compatible base URL.
-pub const DEFAULT_LMSTUDIO_OPENAI_BASE_URL: &str = "http://localhost:53985/v1";
+pub const DEFAULT_LMSTUDIO_OPENAI_BASE_URL: &str = "http://localhost:40299/v1";
 
 /// Maximum allowed value for max_iterations to prevent runaway loops.
 pub const MAX_ITERATIONS_LIMIT: usize = 10000;
@@ -395,7 +395,7 @@ impl AgentModelConfig {
     /// Create from environment variables.
     ///
     /// For PRD with `openai` and a `gemma-3-4b*` model name, the OpenAI client uses
-    /// `LM_STUDIO_OPENAI_BASE_URL` (default `http://localhost:53985/v1`) and `LM_STUDIO_API_KEY`
+    /// `LM_STUDIO_OPENAI_BASE_URL` (default `http://localhost:40299/v1`) and `LM_STUDIO_API_KEY`
     /// (default `lm-studio`), not `OPENAI_API_KEY` (see `openai_config_for_model`).
     pub fn from_env() -> Result<Self, ValidationError> {
         let mut config = Self::default();

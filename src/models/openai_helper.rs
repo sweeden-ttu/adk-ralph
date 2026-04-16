@@ -17,7 +17,7 @@ pub fn is_gemma_3_4b_model(model_name: &str) -> bool {
     model_name.to_lowercase().contains("gemma-3-4b")
 }
 
-/// Build [`OpenAIConfig`] for the given model: LM Studio (`localhost:53985/v1`) for Gemma 3 4B
+/// Build [`OpenAIConfig`] for the given model: LM Studio (`localhost:40299/v1`) for Gemma 3 4B
 /// (API key from `LM_STUDIO_API_KEY`, default `lm-studio`), otherwise standard OpenAI.
 /// `OPENAI_BASE_URL` applies to non-Gemma models only so a developer `.env` aimed at OpenAI does not
 /// override LM Studio for `gemma-3-4b*`.
@@ -269,7 +269,7 @@ pub fn opencode_zen_openai_config(model_name: &str) -> Result<OpenAIConfig> {
 /// Build [`OpenAIConfig`] for LM Studio specifically.
 ///
 /// Uses `LM_STUDIO_API_KEY` (default `lm-studio`) and `LM_STUDIO_OPENAI_BASE_URL`
-/// (default `http://localhost:53985/v1`).
+/// (default `http://localhost:40299/v1`).
 pub fn lmstudio_openai_config(model_name: &str) -> Result<OpenAIConfig> {
     let api_key = env::var("LM_STUDIO_API_KEY").unwrap_or_else(|_| "lm-studio".to_string());
     let effective_model_name = if model_name.trim().is_empty() {

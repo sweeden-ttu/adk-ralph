@@ -1,0 +1,28 @@
+{
+  "project": "Test Prompt",
+  "language": "rust",
+  "phases": [],
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "Create project structure",
+      "description": "Add Cargo.toml and src/main.rs, ensure build succeeds",
+      "priority": 1,
+      "status": "pending",
+      "dependencies": [],
+      "user_story_id": null,
+      "estimated_complexity": "low",
+      "files_created": [
+        "Cargo.toml",
+        "src/main.rs"
+      ],
+      "files_modified": [],
+      "commit_hash": null,
+      "attempts": 0,
+      "notes": ""
+    }
+  ],
+  "version": "1.0",
+  "created_at": "2026-04-16T07:35:39.938880+00:00",
+  "updated_at": null
+}

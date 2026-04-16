@@ -41,7 +41,7 @@ from typing import Any
 import httpx
 
 DEFAULT_MODEL = "openai/gpt-oss-20b"
-DEFAULT_LM_BASE = "http://localhost:53985/v1"
+DEFAULT_LM_BASE = "http://localhost:40299/v1"
 
 
 @dataclass

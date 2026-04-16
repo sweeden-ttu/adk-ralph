@@ -82,7 +82,7 @@ flowchart TB
 | Architect Agent | LM Studio | `openai/gpt-oss-20b` | Configurable | Complex design decisions |
 | Ralph Loop Agent | LM Studio | `openai/gpt-oss-20b` | Disabled | Fast implementation iterations |
 
-> **Note:** The default local profile is LM Studio on `http://localhost:53985/v1` with model `openai/gpt-oss-20b` for all built-in agents. Per-agent overrides remain supported.
+> **Note:** The default local profile is LM Studio on `http://localhost:40299/v1` with model `openai/gpt-oss-20b` for all built-in agents. Per-agent overrides remain supported.
 
 All agents are fully configurable — see [Configuration](#configuration) for per-agent provider and model overrides.
 
@@ -169,7 +169,7 @@ ralph -d verbose <prompt>         # Verbose output with tool calls
 ralph -d debug <prompt>           # Full debug output
 ralph -p /path/to/project <prompt> # Override project output directory
 ralph --provider ollama <prompt>  # Override provider for all agents
-ralph --provider lmstudio <prompt> # Use LM Studio (localhost:53985)
+ralph --provider lmstudio <prompt> # Use LM Studio (localhost:40299)
 ```
 
 ## Configuration
@@ -227,7 +227,7 @@ For `hugging-face-inference-provider`, Ralph uses an OpenAI-compatible local wra
 | `RALPH_LOCAL_MODEL` | Set model name for all three agents (ideal for local presets) |
 | `RALPH_MODEL_NAME` | Set loop agent model; when a local provider is active (`ollama`/`lmstudio`), applies to all agents |
 | `OLLAMA_HOST` | Ollama server URL (default: `http://localhost:11434`) |
-| `LM_STUDIO_OPENAI_BASE_URL` | LM Studio endpoint (default: `http://localhost:53985/v1`) |
+| `LM_STUDIO_OPENAI_BASE_URL` | LM Studio endpoint (default: `http://localhost:40299/v1`) |
 | `LM_STUDIO_API_KEY` | LM Studio API key (default: `lm-studio`) |
 
 ### Execution Settings
@@ -313,9 +313,9 @@ export RALPH_LOOP_PROVIDER=ollama
 export RALPH_LOOP_MODEL=granite4:3b
 ```
 
-#### LM Studio (localhost:53985)
+#### LM Studio (localhost:40299)
 
-`lmstudio` is an alias for `openai` that defaults to `http://localhost:53985/v1`:
+`lmstudio` is an alias for `openai` that defaults to `http://localhost:40299/v1`:
 
 ```bash
 RALPH_MODEL_PROVIDER=lmstudio RALPH_LOCAL_MODEL=openai/gpt-oss-20b ralph "Build DocAssist"
