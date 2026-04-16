@@ -28,16 +28,24 @@
 //! - 7.4: WHEN starting each iteration, THE Ralph_Loop_Agent SHALL read `progress.json`
 
 use super::resource_aware_agent::{PostEventAction, ResourceAwareAgent};
-use super::role_prompts::specialist_role_contracts_markdown;
+use super::role_prompts::{specialist_role_contracts_markdown, specialist_role_contracts_summary};
 use crate::models::{DesignDocument, ModelConfig, RalphConfig};
 use crate::output::{RalphOutput, process_event_part};
-use crate::tools::{FileTool, GitTool, ProgressTool, TaskTool, TestTool};
+use crate::tools::{FileTool, GatedExitLoopTool, GitTool, ProgressTool, TaskTool, TestTool};
 use crate::{RalphError, Result};
 use adk_rust::agent::{LlmAgentBuilder, LoopAgent};
-use adk_rust::tool::ExitLoopTool;
 use adk_rust::{Agent, Llm, Tool};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// Writes the last loop error for the Python RD-Agent-style healer (`scripts/ralph_loop_healer.py`).
+fn persist_last_loop_error_for_healer(project: &Path, message: &str) {
+    let dir = project.join(".ralph");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let _ = std::fs::write(dir.join("last_loop_error.txt"), message);
+}
 
 /// Instruction prompt for the Ralph Loop Agent.
 ///
@@ -122,11 +130,40 @@ When you call `tasks` with operation "list" and see all tasks are "completed":
 IMPORTANT: Do NOT call `exit_loop` until ALL tasks are completed. Keep working on tasks one by one.
 "#;
 
+fn loop_light_instruction() -> bool {
+    matches!(
+        std::env::var("RALPH_LOOP_LIGHT_INSTRUCTION")
+            .map(|v| v.to_ascii_lowercase())
+            .as_deref(),
+        Ok("1" | "true" | "yes" | "on")
+    )
+}
+
+fn design_overview_limit_chars() -> Option<usize> {
+    if !loop_light_instruction() {
+        return None;
+    }
+    match std::env::var("RALPH_LOOP_DESIGN_OVERVIEW_MAX_CHARS") {
+        Ok(s) => {
+            if s.eq_ignore_ascii_case("0") {
+                None
+            } else {
+                Some(s.parse().unwrap_or(4000))
+            }
+        }
+        Err(_) => Some(4000),
+    }
+}
+
 fn compose_loop_instruction() -> String {
+    let specialist = if loop_light_instruction() {
+        specialist_role_contracts_summary()
+    } else {
+        specialist_role_contracts_markdown()
+    };
     format!(
         "## Specialist Role Contracts\n\n{}\n\n{}",
-        specialist_role_contracts_markdown(),
-        RALPH_LOOP_BASE_INSTRUCTION
+        specialist, RALPH_LOOP_BASE_INSTRUCTION
     )
 }
 
@@ -326,11 +363,11 @@ impl RalphLoopAgentBuilder {
         let tasks_path = self.project_path.join(&self.config.tasks_path);
 
         let progress_tool = Arc::new(ProgressTool::new(progress_path, &self.config.prd_path));
-        let task_tool = Arc::new(TaskTool::new(tasks_path));
+        let task_tool = Arc::new(TaskTool::new(tasks_path.clone()));
         let test_tool = Arc::new(TestTool::new(&self.project_path));
         let file_tool = Arc::new(FileTool::new(&self.project_path));
         let git_tool = Arc::new(GitTool::new(&self.project_path));
-        let exit_loop_tool = Arc::new(ExitLoopTool::new());
+        let exit_loop_tool = Arc::new(GatedExitLoopTool::new(tasks_path));
 
         // Build instruction with design context if available
         let instruction = self.custom_instruction.unwrap_or_else(|| {
@@ -349,7 +386,16 @@ impl RalphLoopAgentBuilder {
                     inst.push_str(&format!("Language: {}\n", tech.language));
                 }
                 if !design.overview.is_empty() {
-                    inst.push_str(&format!("\nOverview: {}\n", design.overview));
+                    let mut overview = design.overview.clone();
+                    if let Some(max) = design_overview_limit_chars() {
+                        if overview.len() > max {
+                            overview.truncate(max);
+                            overview.push_str(
+                                "\n\n…(design overview truncated; unset RALPH_LOOP_LIGHT_INSTRUCTION or raise RALPH_LOOP_DESIGN_OVERVIEW_MAX_CHARS)\n",
+                            );
+                        }
+                    }
+                    inst.push_str(&format!("\nOverview: {}\n", overview));
                 }
             }
 
@@ -453,7 +499,7 @@ impl std::fmt::Display for CompletionStatus {
             } => {
                 write!(
                     f,
-                    "⚠️ Max iterations ({}) reached: {} completed, {} remaining",
+                    "⚠️ Loop ended with work remaining ({} loop escalation(s) observed; this is not necessarily the configured iteration cap). {} task(s) completed, {} still pending or in progress.",
                     iterations, tasks_completed, tasks_remaining
                 )
             }
@@ -719,6 +765,7 @@ impl RalphLoopAgent {
                     }
                     output.error(&e.to_string());
                     tracing::error!(error = %e, "Agent error");
+                    persist_last_loop_error_for_healer(&self.project_path, &e.to_string());
                     return Err(RalphError::Agent {
                         agent: "ralph-loop".to_string(),
                         message: e.to_string(),

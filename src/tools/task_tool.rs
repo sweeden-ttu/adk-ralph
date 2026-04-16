@@ -176,8 +176,8 @@ impl TaskTool {
                 let stats = list.get_stats();
                 let all_complete = list.is_complete();
                 let in_progress_task = list
-                    .tasks
-                    .iter()
+                    .get_all_tasks()
+                    .into_iter()
                     .find(|t| matches!(t.status, TaskStatus::InProgress));
 
                 if all_complete {

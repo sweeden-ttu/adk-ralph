@@ -64,6 +64,24 @@ pub const SPECIALIST_ROLES: [SpecialistRole; 6] = [
     SpecialistRole::Process,
 ];
 
+/// Short specialist summary for constrained context windows (local LLMs).
+///
+/// Set `RALPH_LOOP_LIGHT_INSTRUCTION=1` in the loop agent builder path to use this instead of
+/// [`specialist_role_contracts_markdown`].
+pub fn specialist_role_contracts_summary() -> String {
+    let team_line = SPECIALIST_ROLES
+        .iter()
+        .map(|role| role.name())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    format!(
+        "Operate as one agent covering these roles in spirit (concise): {}. \
+Prioritize small correct diffs, passing tests, accurate file paths, and clear progress notes.",
+        team_line
+    )
+}
+
 /// Build a reusable markdown section describing all specialist role contracts.
 pub fn specialist_role_contracts_markdown() -> String {
     let team_line = SPECIALIST_ROLES

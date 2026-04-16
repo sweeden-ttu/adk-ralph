@@ -24,6 +24,7 @@ pub mod run_pipeline_tool;
 pub mod run_project_tool;
 pub mod time_tool;
 pub mod web_search_tool;
+pub mod gated_exit_loop_tool;
 
 // Unified tools with operation-based interface
 pub use file_tool::FileTool;
@@ -43,3 +44,4 @@ pub use run_pipeline_tool::RunPipelineTool;
 pub use run_project_tool::{Language, RunProjectTool};
 pub use time_tool::GetTimeTool;
 pub use web_search_tool::{SearchResult, WebSearchTool};
+pub use gated_exit_loop_tool::GatedExitLoopTool;
