@@ -31,7 +31,7 @@ Set via `.env` or environment variables:
 |----------|---------|---------------|
 | `gemini` | `GEMINI_API_KEY` | `ibm/granite-4-h-tiny` |
 | `anthropic` | `ANTHROPIC_API_KEY` | `claude-haiku-4-5-20251001` |
-| `openai` | `OPENAI_API_KEY` | `gpt-5-mini` |
+| `openai` | `OPENAI_API_KEY` | `gpt-oss-20b` |
 | `ollama` | (none) | `granite4:3b` |
 | `lmstudio` | `LM_STUDIO_API_KEY` | `google/gemma-3-4b` |
 

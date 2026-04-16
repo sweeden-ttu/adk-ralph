@@ -121,7 +121,7 @@ pub use agents::{
     AgentEmbeddingRecord, AgentEmbeddingSnapshot, AgentEmbeddingStore, AgentIoEvent,
     ArchitectAgent, AssetLibrary, AssetRecord, AssetsManagerDataAnalystAgent, CompletionStatus,
     PostEventAction, PrdAgent, PrdAgentBuilder, PrdResult, RalphLoopAgent, RalphLoopAgentBuilder,
-    ResourceAwareAgent,
+    ResourceAwareAgent, SpecialistRunSummary, run_parallel_specialists,
 };
 
 // Re-export orchestrator

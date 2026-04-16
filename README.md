@@ -78,11 +78,11 @@ flowchart TB
 
 | Agent | Default Provider | Default Model | Thinking | Purpose |
 |-------|-----------------|---------------|----------|---------|
-| PRD Agent | Gemini | `gemini-3.1-flash-preview` | Configurable | Deep requirements analysis |
-| Architect Agent | Gemini | `gemini-3-pro-preview` | Configurable | Complex design decisions |
-| Ralph Loop Agent | Gemini | `gemini-2.5-flash` | Disabled | Fast implementation iterations |
+| PRD Agent | LM Studio | `openai/gpt-oss-20b` | Configurable | Deep requirements analysis |
+| Architect Agent | LM Studio | `openai/gpt-oss-20b` | Configurable | Complex design decisions |
+| Ralph Loop Agent | LM Studio | `openai/gpt-oss-20b` | Disabled | Fast implementation iterations |
 
-> **Note:** Gemini 3 models require [thought signatures](https://ai.google.dev/gemini-api/docs/thought-signatures) for tool calls. Since `adk-rust` v0.3.2 doesn't support this yet, the loop agent (which makes heavy use of tools) defaults to `gemini-2.5-flash`. The PRD and Architect agents work fine with Gemini 3 since they don't use multi-turn tool calling.
+> **Note:** The default local profile is LM Studio on `http://localhost:53985/v1` with model `openai/gpt-oss-20b` for all built-in agents. Per-agent overrides remain supported.
 
 All agents are fully configurable — see [Configuration](#configuration) for per-agent provider and model overrides.
 
@@ -169,7 +169,7 @@ ralph -d verbose <prompt>         # Verbose output with tool calls
 ralph -d debug <prompt>           # Full debug output
 ralph -p /path/to/project <prompt> # Override project output directory
 ralph --provider ollama <prompt>  # Override provider for all agents
-ralph --provider lmstudio <prompt> # Use LM Studio (localhost:1234)
+ralph --provider lmstudio <prompt> # Use LM Studio (localhost:53985)
 ```
 
 ## Configuration
@@ -193,14 +193,14 @@ Each agent can use a different model and provider:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `RALPH_PRD_PROVIDER` | `gemini` | Provider for PRD Agent |
-| `RALPH_PRD_MODEL` | `gemini-3.1-flash-preview` | Model for PRD Agent |
+| `RALPH_PRD_PROVIDER` | `lmstudio` | Provider for PRD Agent |
+| `RALPH_PRD_MODEL` | `openai/gpt-oss-20b` | Model for PRD Agent |
 | `RALPH_PRD_THINKING` | `false` | Enable thinking mode |
-| `RALPH_ARCHITECT_PROVIDER` | `gemini` | Provider for Architect Agent |
-| `RALPH_ARCHITECT_MODEL` | `gemini-3-pro-preview` | Model for Architect Agent |
+| `RALPH_ARCHITECT_PROVIDER` | `lmstudio` | Provider for Architect Agent |
+| `RALPH_ARCHITECT_MODEL` | `openai/gpt-oss-20b` | Model for Architect Agent |
 | `RALPH_ARCHITECT_THINKING` | `false` | Enable thinking mode |
-| `RALPH_LOOP_PROVIDER` | `gemini` | Provider for Ralph Loop Agent |
-| `RALPH_LOOP_MODEL` | `gemini-2.5-flash` | Model for Ralph Loop Agent |
+| `RALPH_LOOP_PROVIDER` | `lmstudio` | Provider for Ralph Loop Agent |
+| `RALPH_LOOP_MODEL` | `openai/gpt-oss-20b` | Model for Ralph Loop Agent |
 | `RALPH_LOOP_THINKING` | `false` | Enable thinking mode |
 
 **Supported Providers**: `anthropic`, `openai`, `gemini`, `ollama`, `lmstudio`, `hugging-face-inference-provider`
@@ -217,7 +217,7 @@ For `hugging-face-inference-provider`, Ralph uses an OpenAI-compatible local wra
 |----------|--------|
 | Gemini | `gemini-2.5-pro`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-3-pro-preview`, `gemini-3-flash-preview` |
 | Anthropic | `claude-opus-4-6`, `claude-sonnet-4-5-20250929`, `claude-haiku-4-5-20251001`, `claude-sonnet-4-20250514` |
-| OpenAI | `gpt-5.2`, `gpt-5.1`, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-4.1`, `o3`, `o4-mini` |
+| OpenAI | `gpt-5.2`, `gpt-5.1`, `gpt-5`, `gpt-oss-20b`, `gpt-5-nano`, `gpt-4.1`, `o3`, `o4-mini` |
 
 ### Convenience / Local Provider Settings
 
@@ -227,14 +227,14 @@ For `hugging-face-inference-provider`, Ralph uses an OpenAI-compatible local wra
 | `RALPH_LOCAL_MODEL` | Set model name for all three agents (ideal for local presets) |
 | `RALPH_MODEL_NAME` | Set loop agent model; when a local provider is active (`ollama`/`lmstudio`), applies to all agents |
 | `OLLAMA_HOST` | Ollama server URL (default: `http://localhost:11434`) |
-| `LM_STUDIO_OPENAI_BASE_URL` | LM Studio endpoint (default: `http://localhost:1234/v1`) |
+| `LM_STUDIO_OPENAI_BASE_URL` | LM Studio endpoint (default: `http://localhost:53985/v1`) |
 | `LM_STUDIO_API_KEY` | LM Studio API key (default: `lm-studio`) |
 
 ### Execution Settings
 
 | Variable | Default | Range | Description |
 |----------|---------|-------|-------------|
-| `RALPH_MAX_ITERATIONS` | `50` | 1–1000 | Maximum loop iterations |
+| `RALPH_MAX_ITERATIONS` | `200` | 1–1000 | Maximum loop iterations |
 | `RALPH_MAX_TASK_RETRIES` | `3` | 1–10 | Maximum retries for failed tasks |
 | `RALPH_DEBUG_LEVEL` | `normal` | minimal/normal/verbose/debug | Output verbosity |
 | `RALPH_COMPLETION_PROMISE` | `All tasks completed successfully!` | — | Message on completion |
@@ -292,7 +292,7 @@ export RALPH_PRD_MODEL=gpt-5
 export RALPH_ARCHITECT_PROVIDER=openai
 export RALPH_ARCHITECT_MODEL=gpt-5
 export RALPH_LOOP_PROVIDER=openai
-export RALPH_LOOP_MODEL=gpt-5-mini
+export RALPH_LOOP_MODEL=gpt-oss-20b
 ```
 
 #### Local Ollama (No API costs)
@@ -313,15 +313,15 @@ export RALPH_LOOP_PROVIDER=ollama
 export RALPH_LOOP_MODEL=granite4:3b
 ```
 
-#### LM Studio (localhost:1234)
+#### LM Studio (localhost:53985)
 
-`lmstudio` is an alias for `openai` that defaults to `http://localhost:1234/v1`:
+`lmstudio` is an alias for `openai` that defaults to `http://localhost:53985/v1`:
 
 ```bash
-RALPH_MODEL_PROVIDER=lmstudio RALPH_LOCAL_MODEL=gemma-3-4b-preview ralph "Build DocAssist"
+RALPH_MODEL_PROVIDER=lmstudio RALPH_LOCAL_MODEL=openai/gpt-oss-20b ralph "Build DocAssist"
 
 # Or via CLI:
-ralph --provider lmstudio -m gemma-3-4b-preview "Build DocAssist"
+ralph --provider lmstudio -m openai/gpt-oss-20b "Build DocAssist"
 ```
 
 Override the LM Studio endpoint with `LM_STUDIO_OPENAI_BASE_URL` and key with `LM_STUDIO_API_KEY`.

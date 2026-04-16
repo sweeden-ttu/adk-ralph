@@ -58,6 +58,7 @@ cargo run -- --research-root /Users/sweeden/research_paper --output-dir output r
 - `output/gen_ai_events.jsonl` (`gen_ai.*` events)
 - `output/gen_ai_metrics.jsonl` (`gen_ai.*` metrics)
 - `output/gen_ai_spans.jsonl` (`gen_ai.*` spans)
+- `../output/README.md` (cross-repo output/evaluation contract)
 
 ## Research root artifacts
 

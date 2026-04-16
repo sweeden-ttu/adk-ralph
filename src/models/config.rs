@@ -32,17 +32,17 @@ pub const SUPPORTED_PROVIDERS: &[&str] = &[
 ];
 
 /// Default model used when provider is Ollama and no explicit model is set.
-pub const DEFAULT_OLLAMA_MODEL: &str = "granite4:3b";
+pub const DEFAULT_OLLAMA_MODEL: &str = "openai/gpt-oss-20b";
 /// Default Ollama host.
 pub const DEFAULT_OLLAMA_HOST: &str = "http://localhost:11434";
 /// Default model used when provider is Hugging Face inference and no explicit model is set.
-pub const DEFAULT_HF_MODEL: &str = "yqkm/Unrestricted-Knowledge-Will-Not-Refuse-15B-Q4_K_M-GGUF";
+pub const DEFAULT_HF_MODEL: &str = "yqkm/openai/gpt-oss-20b-Q4_K_M-GGUF";
 /// Default HF OpenAI-compatible base URL.
 pub const DEFAULT_HF_OPENAI_BASE_URL: &str = "http://localhost:8080/v1";
 /// Default model used when provider is LM Studio and no explicit model is set.
-pub const DEFAULT_LMSTUDIO_MODEL: &str = "google/gemma-3-4b";
+pub const DEFAULT_LMSTUDIO_MODEL: &str = "openai/gpt-oss-20b";
 /// Default LM Studio OpenAI-compatible base URL.
-pub const DEFAULT_LMSTUDIO_OPENAI_BASE_URL: &str = "http://localhost:1234/v1";
+pub const DEFAULT_LMSTUDIO_OPENAI_BASE_URL: &str = "http://localhost:53985/v1";
 
 /// Maximum allowed value for max_iterations to prevent runaway loops.
 pub const MAX_ITERATIONS_LIMIT: usize = 10000;
@@ -196,8 +196,8 @@ fn default_temperature() -> f32 {
 impl Default for ModelConfig {
     fn default() -> Self {
         Self {
-            provider: "gemini".to_string(),
-            model_name: "gemini-2.5-flash".to_string(),
+            provider: "lmstudio".to_string(),
+            model_name: DEFAULT_LMSTUDIO_MODEL.to_string(),
             thinking_enabled: false,
             max_tokens: default_max_tokens(),
             temperature: default_temperature(),
@@ -382,10 +382,10 @@ impl Default for AgentModelConfig {
     fn default() -> Self {
         Self {
             // Local-first defaults (can be overridden in one place via .env per-agent vars).
-            prd_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
-            architect_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
-            ralph_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
-            orchestrator_model: ModelConfig::new("ollama", DEFAULT_OLLAMA_MODEL),
+            prd_model: ModelConfig::new("lmstudio", DEFAULT_LMSTUDIO_MODEL),
+            architect_model: ModelConfig::new("lmstudio", DEFAULT_LMSTUDIO_MODEL),
+            ralph_model: ModelConfig::new("lmstudio", DEFAULT_LMSTUDIO_MODEL),
+            orchestrator_model: ModelConfig::new("lmstudio", DEFAULT_LMSTUDIO_MODEL),
             additional_models: BTreeMap::new(),
         }
     }
@@ -395,7 +395,7 @@ impl AgentModelConfig {
     /// Create from environment variables.
     ///
     /// For PRD with `openai` and a `gemma-3-4b*` model name, the OpenAI client uses
-    /// `LM_STUDIO_OPENAI_BASE_URL` (default `http://localhost:1234/v1`) and `LM_STUDIO_API_KEY`
+    /// `LM_STUDIO_OPENAI_BASE_URL` (default `http://localhost:53985/v1`) and `LM_STUDIO_API_KEY`
     /// (default `lm-studio`), not `OPENAI_API_KEY` (see `openai_config_for_model`).
     pub fn from_env() -> Result<Self, ValidationError> {
         let mut config = Self::default();
@@ -1045,7 +1045,7 @@ pub struct RalphConfig {
 }
 
 fn default_max_iterations() -> usize {
-    50
+    200
 }
 
 fn default_prd_path() -> String {
@@ -1109,7 +1109,7 @@ impl RalphConfig {
     ///
     /// ## Environment Variables
     ///
-    /// - `RALPH_MAX_ITERATIONS` - Maximum loop iterations (default: 50)
+    /// - `RALPH_MAX_ITERATIONS` - Maximum loop iterations (default: 200)
     /// - `RALPH_PRD_PATH` - Path to PRD file (default: prd.md)
     /// - `RALPH_DESIGN_PATH` - Path to design file (default: design.md)
     /// - `RALPH_TASKS_PATH` - Path to tasks file (default: tasks.json)
@@ -1202,7 +1202,7 @@ impl RalphConfig {
                 "max_iterations",
                 "Max iterations must be greater than 0",
             )
-            .with_suggestion("Set RALPH_MAX_ITERATIONS to at least 1 (recommended: 50)"));
+            .with_suggestion("Set RALPH_MAX_ITERATIONS to at least 1 (recommended: 200)"));
         }
 
         if self.max_iterations > MAX_ITERATIONS_LIMIT {
@@ -1490,17 +1490,17 @@ mod tests {
     fn test_agent_model_config_defaults() {
         let config = AgentModelConfig::default();
 
-        assert_eq!(config.prd_model.provider, "ollama");
-        assert_eq!(config.prd_model.model_name, DEFAULT_OLLAMA_MODEL);
-        assert_eq!(config.architect_model.provider, "ollama");
-        assert_eq!(config.ralph_model.provider, "ollama");
-        assert_eq!(config.orchestrator_model.provider, "ollama");
+        assert_eq!(config.prd_model.provider, "lmstudio");
+        assert_eq!(config.prd_model.model_name, DEFAULT_LMSTUDIO_MODEL);
+        assert_eq!(config.architect_model.provider, "lmstudio");
+        assert_eq!(config.ralph_model.provider, "lmstudio");
+        assert_eq!(config.orchestrator_model.provider, "lmstudio");
     }
 
     #[test]
     fn test_ralph_config_defaults() {
         let config = RalphConfig::default();
-        assert_eq!(config.max_iterations, 50);
+        assert_eq!(config.max_iterations, 200);
         assert_eq!(config.prd_path, "prd.md");
         assert_eq!(config.tasks_path, "tasks.json");
         assert!(config.validate().is_ok());

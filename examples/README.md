@@ -24,6 +24,10 @@ examples/
         └── tasks.json
 ```
 
+For orchestration output contracts aligned with research and judge pipelines, see:
+
+- `examples/output/README.md`
+
 ## Using These Examples
 
 ### 1. Run Ralph with an Example Prompt

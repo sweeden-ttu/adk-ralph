@@ -12,7 +12,7 @@
 
 use crate::agents::{
     AgentEmbeddingStore, ArchitectAgent, CompletionStatus, PrdAgent, RalphLoopAgent,
-    ResourceAwareAgent,
+    ResourceAwareAgent, SpecialistRunSummary, run_parallel_specialists,
 };
 use crate::models::{DesignDocument, PrdDocument, RalphConfig, TaskList};
 use crate::output::RalphOutput;
@@ -21,6 +21,7 @@ use crate::telemetry::{
 };
 use crate::{RalphError, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::path::PathBuf;
 use tracing::{info, instrument, warn};
 
@@ -31,8 +32,14 @@ pub enum PipelinePhase {
     Requirements,
     /// Design and task breakdown phase (Architect Agent)
     Design,
+    /// Design refinement phase (Designer Agent stage)
+    Designer,
+    /// Orchestration stage coordinating specialist fan-out
+    Orchestrator,
     /// Implementation phase (Ralph Loop Agent)
     Implementation,
+    /// Project manager feedback and loop-back update stage
+    ProjectManager,
     /// Pipeline complete
     Complete,
 }
@@ -42,7 +49,10 @@ impl std::fmt::Display for PipelinePhase {
         match self {
             PipelinePhase::Requirements => write!(f, "Requirements"),
             PipelinePhase::Design => write!(f, "Design"),
+            PipelinePhase::Designer => write!(f, "Designer"),
+            PipelinePhase::Orchestrator => write!(f, "Orchestrator"),
             PipelinePhase::Implementation => write!(f, "Implementation"),
+            PipelinePhase::ProjectManager => write!(f, "ProjectManager"),
             PipelinePhase::Complete => write!(f, "Complete"),
         }
     }
@@ -61,6 +71,8 @@ pub struct OrchestratorState {
     pub tasks: Option<TaskList>,
     /// Final completion status (populated after implementation phase)
     pub completion_status: Option<CompletionStatus>,
+    /// Specialist output summary produced by fan-out stage
+    pub specialist_summary: Option<SpecialistRunSummary>,
 }
 
 impl Default for OrchestratorState {
@@ -71,6 +83,7 @@ impl Default for OrchestratorState {
             design: None,
             tasks: None,
             completion_status: None,
+            specialist_summary: None,
         }
     }
 }
@@ -360,9 +373,34 @@ impl RalphOrchestrator {
         // Update state
         self.state.design = Some(design.clone());
         self.state.tasks = Some(tasks.clone());
-        self.state.phase = PipelinePhase::Implementation;
+        self.state.phase = PipelinePhase::Designer;
 
         Ok((design, tasks))
+    }
+
+    /// Designer stage: refines design artifacts after architecture generation.
+    #[instrument(skip(self), fields(phase = "designer"))]
+    pub async fn run_designer_phase(&mut self) -> Result<()> {
+        info!("Starting designer phase");
+        let design_path = self.project_path.join(&self.config.design_path);
+        if design_path.exists() {
+            let mut content = std::fs::read_to_string(&design_path).map_err(|e| {
+                RalphError::Design(format!("Failed to read design file for designer stage: {}", e))
+            })?;
+            if !content.contains("## Designer Refinement") {
+                content.push_str(
+                    "\n\n## Designer Refinement\n\n- Added orchestration handoff contract for specialist parallel agents.\n- Added project-manager feedback checkpoint before next loop iteration.\n",
+                );
+                std::fs::write(&design_path, content).map_err(|e| {
+                    RalphError::Design(format!(
+                        "Failed to write designer phase updates to design file: {}",
+                        e
+                    ))
+                })?;
+            }
+        }
+        self.state.phase = PipelinePhase::Orchestrator;
+        Ok(())
     }
 
     /// Run the implementation phase (Ralph Loop Agent).
@@ -408,7 +446,7 @@ impl RalphOrchestrator {
 
         // Update state
         self.state.completion_status = Some(status.clone());
-        self.state.phase = PipelinePhase::Complete;
+        self.state.phase = PipelinePhase::Orchestrator;
 
         // Log completion event
         match &status {
@@ -448,6 +486,80 @@ impl RalphOrchestrator {
         }
 
         Ok(status)
+    }
+
+    #[instrument(skip(self), fields(phase = "orchestrator"))]
+    pub async fn run_orchestrator_phase(&mut self) -> Result<SpecialistRunSummary> {
+        info!("Starting orchestrator specialist fan-out phase");
+        let summary = run_parallel_specialists().await?;
+        self.embedding_store.append_event(
+            "orchestrator_specialists",
+            "parallel_specialist_run".to_string(),
+            format!(
+                "news_post={} dossier={} web={} test={} ui={}",
+                summary.news_post.display(),
+                summary.dossier_path.display(),
+                summary.web_designer_output.display(),
+                summary.test_report.display(),
+                summary.ui_report.display()
+            ),
+        )?;
+        self.state.specialist_summary = Some(summary.clone());
+        self.state.phase = PipelinePhase::ProjectManager;
+        Ok(summary)
+    }
+
+    #[instrument(skip(self), fields(phase = "project_manager"))]
+    pub async fn run_project_manager_phase(&mut self) -> Result<()> {
+        info!("Starting project manager update phase");
+        let ll_root = PathBuf::from("/Users/sweeden/ll");
+        let progress_path = ll_root.join("progress.json");
+        let prd_path = ll_root.join("PRD.md");
+        let design_path = ll_root.join("Design.md");
+        let ts = chrono::Utc::now().to_rfc3339();
+        let summary = self.state.specialist_summary.clone();
+
+        let progress = json!({
+            "project": "Killeen municipal R&D loop",
+            "updated_at": ts,
+            "orchestration_phase": "project_manager",
+            "pipeline_status": self.state.completion_status.as_ref().map(|s| s.to_string()),
+            "specialist_outputs": summary
+        });
+        std::fs::write(
+            &progress_path,
+            serde_json::to_string_pretty(&progress)
+                .map_err(|e| RalphError::Internal(format!("Failed to serialize progress: {}", e)))?,
+        )
+        .map_err(|e| RalphError::file(progress_path.display().to_string(), e.to_string()))?;
+
+        if prd_path.exists() {
+            let mut prd = std::fs::read_to_string(&prd_path)
+                .map_err(|e| RalphError::file(prd_path.display().to_string(), e.to_string()))?;
+            if !prd.contains("## Project Manager Loop Update") {
+                prd.push_str(
+                    "\n\n## Project Manager Loop Update\n\n- Added municipal election specialist fan-out workflow.\n- Added dossier + news + UI validation feedback checkpoints.\n",
+                );
+                std::fs::write(&prd_path, prd)
+                    .map_err(|e| RalphError::file(prd_path.display().to_string(), e.to_string()))?;
+            }
+        }
+
+        if design_path.exists() {
+            let mut design = std::fs::read_to_string(&design_path)
+                .map_err(|e| RalphError::file(design_path.display().to_string(), e.to_string()))?;
+            if !design.contains("## Loopback Integration") {
+                design.push_str(
+                    "\n\n## Loopback Integration\n\n- project_manager receives outputs from NewsCrawlerAgent, DossierResearchAgent, WebDesignerAgent, TestAgent, and UIIntegration.\n- PRD and Design are refreshed before the next loop turn.\n",
+                );
+                std::fs::write(&design_path, design).map_err(|e| {
+                    RalphError::file(design_path.display().to_string(), e.to_string())
+                })?;
+            }
+        }
+
+        self.state.phase = PipelinePhase::Complete;
+        Ok(())
     }
 
     /// Run the full pipeline from prompt to completion.
@@ -514,8 +626,16 @@ impl RalphOrchestrator {
             "Design phase complete"
         );
 
-        // Phase 3: Implementation
-        self.output.phase("Phase 3: Implementation");
+        // Phase 3: Designer
+        self.output.phase("Phase 3: Designer Refinement");
+        self.output.status("Refining architecture for orchestration contracts...");
+        if let Err(e) = self.run_designer_phase().await {
+            self.resource_backoff_on_pipeline_error("designer", &e).await;
+            return Err(e);
+        }
+
+        // Phase 4: Implementation
+        self.output.phase("Phase 4: Implementation");
         self.output.status("Starting task implementation loop...");
 
         let status = match self.run_implementation_phase().await {
@@ -528,6 +648,27 @@ impl RalphOrchestrator {
         };
 
         info!(status = %status, "Implementation phase complete");
+
+        // Phase 5: Orchestrator fan-out
+        self.output.phase("Phase 5: Specialist Fan-Out");
+        self.output
+            .status("Dispatching News/Dossier/Web/Test/UI specialist agents...");
+        if let Err(e) = self.run_orchestrator_phase().await {
+            self.resource_backoff_on_pipeline_error("orchestrator", &e)
+                .await;
+            return Err(e);
+        }
+
+        // Phase 6: Project Manager loop-back update
+        self.output.phase("Phase 6: Project Manager Loop-Back");
+        self.output
+            .status("Updating ll PRD/Design/progress with specialist feedback...");
+        if let Err(e) = self.run_project_manager_phase().await {
+            self.resource_backoff_on_pipeline_error("project_manager", &e)
+                .await;
+            return Err(e);
+        }
+
         self.embedding_store.append_event(
             "orchestrator",
             prompt.to_string(),
@@ -568,6 +709,29 @@ impl RalphOrchestrator {
                     }
                 }
             }
+            PipelinePhase::Designer => match self.run_designer_phase().await {
+                Ok(_) => match self.run_implementation_phase().await {
+                    Ok(_) => {
+                        self.run_orchestrator_phase().await?;
+                        self.run_project_manager_phase().await?;
+                        self.state.completion_status.clone().ok_or_else(|| {
+                            RalphError::Internal(
+                                "Pipeline completed without completion status".to_string(),
+                            )
+                        })
+                    }
+                    Err(e) => {
+                        self.resource_backoff_on_pipeline_error("implementation", &e)
+                            .await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
+                    self.resource_backoff_on_pipeline_error("designer", &e)
+                        .await;
+                    Err(e)
+                }
+            },
             PipelinePhase::Implementation => {
                 // Load design and tasks if not in state
                 if self.state.design.is_none() {
@@ -590,6 +754,19 @@ impl RalphOrchestrator {
                         Err(e)
                     }
                 }
+            }
+            PipelinePhase::Orchestrator => {
+                self.run_orchestrator_phase().await?;
+                self.run_project_manager_phase().await?;
+                self.state.completion_status.clone().ok_or_else(|| {
+                    RalphError::Internal("Pipeline resumed without completion status".to_string())
+                })
+            }
+            PipelinePhase::ProjectManager => {
+                self.run_project_manager_phase().await?;
+                self.state.completion_status.clone().ok_or_else(|| {
+                    RalphError::Internal("Pipeline resumed without completion status".to_string())
+                })
             }
             PipelinePhase::Complete => {
                 // Already complete, return the status
@@ -627,6 +804,25 @@ impl RalphOrchestrator {
                     ));
                 }
                 self.state.phase = PipelinePhase::Implementation;
+            }
+            PipelinePhase::Designer => {
+                if !self.design_exists() {
+                    return Err(RalphError::Design(
+                        "Cannot skip to Designer phase: design.md does not exist".to_string(),
+                    ));
+                }
+                self.state.phase = PipelinePhase::Designer;
+            }
+            PipelinePhase::Orchestrator => {
+                if !self.design_exists() || !self.tasks_exist() {
+                    return Err(RalphError::Design(
+                        "Cannot skip to Orchestrator phase: design/tasks missing".to_string(),
+                    ));
+                }
+                self.state.phase = PipelinePhase::Orchestrator;
+            }
+            PipelinePhase::ProjectManager => {
+                self.state.phase = PipelinePhase::ProjectManager;
             }
             PipelinePhase::Complete => {
                 return Err(RalphError::Internal(
@@ -684,7 +880,10 @@ mod tests {
     fn test_pipeline_phase_display() {
         assert_eq!(PipelinePhase::Requirements.to_string(), "Requirements");
         assert_eq!(PipelinePhase::Design.to_string(), "Design");
+        assert_eq!(PipelinePhase::Designer.to_string(), "Designer");
+        assert_eq!(PipelinePhase::Orchestrator.to_string(), "Orchestrator");
         assert_eq!(PipelinePhase::Implementation.to_string(), "Implementation");
+        assert_eq!(PipelinePhase::ProjectManager.to_string(), "ProjectManager");
         assert_eq!(PipelinePhase::Complete.to_string(), "Complete");
     }
 
@@ -696,6 +895,7 @@ mod tests {
         assert!(state.design.is_none());
         assert!(state.tasks.is_none());
         assert!(state.completion_status.is_none());
+        assert!(state.specialist_summary.is_none());
     }
 
     #[test]

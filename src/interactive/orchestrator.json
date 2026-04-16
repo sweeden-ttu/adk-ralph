@@ -1,0 +1,200 @@
+{
+    "nodes": [
+      {
+        "id": "N1_initialize_session",
+        "agent": "process_agent",
+        "tools": ["time_tool", "progress_tool"],
+        "inputs": [],
+        "outputs": ["session_context"],
+        "depends_on": []
+      },
+      {
+        "id": "N2_generate_prd",
+        "agent": "prd_agent",
+        "tools": ["file_tool"],
+        "inputs": ["session_context"],
+        "outputs": ["prd_document"],
+        "depends_on": ["N1_initialize_session"]
+      },
+      {
+        "id": "N3_generate_design",
+        "agent": "architect_agent",
+        "tools": ["file_tool"],
+        "inputs": ["prd_document"],
+        "outputs": ["system_design"],
+        "depends_on": ["N2_generate_prd"]
+      },
+      {
+        "id": "N4_generate_tasks",
+        "agent": "task_tool",
+        "tools": ["task_tool"],
+        "inputs": ["system_design"],
+        "outputs": ["task_list"],
+        "depends_on": ["N3_generate_design"]
+      },
+      {
+        "id": "N5_resource_planning",
+        "agent": "resource_aware_agent",
+        "tools": ["time_tool"],
+        "inputs": ["task_list"],
+        "outputs": ["execution_plan"],
+        "depends_on": ["N4_generate_tasks"]
+      },
+  
+      // --- DATA INGESTION LAYER ---
+      {
+        "id": "N6_discover_sources",
+        "agent": "assets_manager_agent",
+        "tools": ["web_search_tool"],
+        "inputs": ["execution_plan"],
+        "outputs": ["source_list"],
+        "depends_on": ["N5_resource_planning"]
+      },
+      {
+        "id": "N7_scrape_sources",
+        "agent": "specialist_agents",
+        "tools": ["web_search_tool", "file_tool"],
+        "inputs": ["source_list"],
+        "outputs": ["raw_documents"],
+        "depends_on": ["N6_discover_sources"]
+      },
+      {
+        "id": "N8_store_raw_assets",
+        "agent": "assets_manager_agent",
+        "tools": ["file_tool"],
+        "inputs": ["raw_documents"],
+        "outputs": ["artifact_registry"],
+        "depends_on": ["N7_scrape_sources"]
+      },
+  
+      // --- PROCESSING LAYER ---
+      {
+        "id": "N9_parse_documents",
+        "agent": "specialist_agents",
+        "tools": [],
+        "inputs": ["artifact_registry"],
+        "outputs": ["structured_data"],
+        "depends_on": ["N8_store_raw_assets"]
+      },
+      {
+        "id": "N10_entity_resolution",
+        "agent": "tree_of_thoughts",
+        "tools": [],
+        "inputs": ["structured_data"],
+        "outputs": ["resolved_entities"],
+        "depends_on": ["N9_parse_documents"]
+      },
+      {
+        "id": "N11_enrichment",
+        "agent": "specialist_agents",
+        "tools": ["web_search_tool"],
+        "inputs": ["resolved_entities"],
+        "outputs": ["enriched_entities"],
+        "depends_on": ["N10_entity_resolution"]
+      },
+  
+      // --- ANALYSIS LAYER ---
+      {
+        "id": "N12_data_analysis",
+        "agent": "assets_manager_data_analyst",
+        "tools": [],
+        "inputs": ["enriched_entities"],
+        "outputs": ["insights", "anomalies"],
+        "depends_on": ["N11_enrichment"]
+      },
+  
+      // --- DOSSIER GENERATION ---
+      {
+        "id": "N13_generate_dossiers",
+        "agent": "documenter",
+        "tools": ["file_tool"],
+        "inputs": ["enriched_entities", "insights"],
+        "outputs": ["dossiers"],
+        "depends_on": ["N12_data_analysis"]
+      },
+      {
+        "id": "N14_version_control",
+        "agent": "assets_manager_agent",
+        "tools": ["git_tool"],
+        "inputs": ["dossiers"],
+        "outputs": ["versioned_dossiers"],
+        "depends_on": ["N13_generate_dossiers"]
+      },
+  
+      // --- VALIDATION ---
+      {
+        "id": "N15_generate_tests",
+        "agent": "test_engineer",
+        "tools": ["test_tool"],
+        "inputs": ["structured_data", "dossiers"],
+        "outputs": ["test_suite"],
+        "depends_on": ["N13_generate_dossiers"]
+      },
+      {
+        "id": "N16_run_tests",
+        "agent": "test_engineer",
+        "tools": ["test_tool"],
+        "inputs": ["test_suite"],
+        "outputs": ["test_results"],
+        "depends_on": ["N15_generate_tests"]
+      },
+  
+      // --- OPTIMIZATION ---
+      {
+        "id": "N17_optimize_pipeline",
+        "agent": "optimizer",
+        "tools": ["add_feature_tool"],
+        "inputs": ["test_results", "execution_plan"],
+        "outputs": ["optimized_plan"],
+        "depends_on": ["N16_run_tests"]
+      },
+  
+      // --- EXECUTION LOOP ---
+      {
+        "id": "N18_run_pipeline",
+        "agent": "process_agent",
+        "tools": ["run_pipeline_tool"],
+        "inputs": ["optimized_plan"],
+        "outputs": ["pipeline_execution_log"],
+        "depends_on": ["N17_optimize_pipeline"]
+      },
+      {
+        "id": "N19_update_progress",
+        "agent": "process_agent",
+        "tools": ["progress_tool"],
+        "inputs": ["pipeline_execution_log"],
+        "outputs": ["progress_state"],
+        "depends_on": ["N18_run_pipeline"]
+      },
+      {
+        "id": "N20_loop_control",
+        "agent": "loop_agent",
+        "tools": ["time_tool"],
+        "inputs": ["progress_state"],
+        "outputs": ["loop_signal"],
+        "depends_on": ["N19_update_progress"]
+      }
+    ],
+  
+    "edges": [
+      ["N1_initialize_session", "N2_generate_prd"],
+      ["N2_generate_prd", "N3_generate_design"],
+      ["N3_generate_design", "N4_generate_tasks"],
+      ["N4_generate_tasks", "N5_resource_planning"],
+      ["N5_resource_planning", "N6_discover_sources"],
+      ["N6_discover_sources", "N7_scrape_sources"],
+      ["N7_scrape_sources", "N8_store_raw_assets"],
+      ["N8_store_raw_assets", "N9_parse_documents"],
+      ["N9_parse_documents", "N10_entity_resolution"],
+      ["N10_entity_resolution", "N11_enrichment"],
+      ["N11_enrichment", "N12_data_analysis"],
+      ["N12_data_analysis", "N13_generate_dossiers"],
+      ["N13_generate_dossiers", "N14_version_control"],
+      ["N13_generate_dossiers", "N15_generate_tests"],
+      ["N15_generate_tests", "N16_run_tests"],
+      ["N16_run_tests", "N17_optimize_pipeline"],
+      ["N17_optimize_pipeline", "N18_run_pipeline"],
+      ["N18_run_pipeline", "N19_update_progress"],
+      ["N19_update_progress", "N20_loop_control"]
+    ]
+  }

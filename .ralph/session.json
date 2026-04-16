@@ -1,0 +1,26 @@
+{
+  "id": "401e5f3b-1bd0-4cda-b227-2f5323259ed4",
+  "conversation_history": [
+    {
+      "role": "user",
+      "content": "/summarize",
+      "timestamp": "2026-04-15T19:51:29.892756Z"
+    },
+    {
+      "role": "user",
+      "content": "/exit",
+      "timestamp": "2026-04-15T19:51:36.476069Z"
+    }
+  ],
+  "project_context": {
+    "project_path": ".",
+    "has_prd": false,
+    "has_design": false,
+    "has_tasks": false,
+    "current_phase": null,
+    "language": "rust"
+  },
+  "user_preferences": {},
+  "created_at": "2026-04-15T19:51:09.747544Z",
+  "updated_at": "2026-04-15T19:51:36.476087Z"
+}

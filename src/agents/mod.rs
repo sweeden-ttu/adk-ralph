@@ -16,6 +16,7 @@ pub mod loop_agent;
 pub mod prd_agent;
 pub mod resource_aware_agent;
 pub mod role_prompts;
+pub mod specialist_agents;
 pub mod tree_of_thoughts;
 
 pub use agent_embeddings::{
@@ -26,4 +27,5 @@ pub use assets_manager_agent::{AssetLibrary, AssetRecord, AssetsManagerDataAnaly
 pub use loop_agent::{CompletionStatus, RalphLoopAgent, RalphLoopAgentBuilder};
 pub use prd_agent::{PrdAgent, PrdAgentBuilder, PrdResult};
 pub use resource_aware_agent::{PostEventAction, ResourceAwareAgent};
+pub use specialist_agents::{SpecialistRunSummary, run_parallel_specialists};
 pub use tree_of_thoughts::{TreeOfThoughtsAgent, TreeOfThoughtsAgentBuilder, TreeOfThoughtsConfig};

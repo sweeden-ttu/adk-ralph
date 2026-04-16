@@ -80,8 +80,8 @@ pub fn build_gen_ai_event() -> GenAiInferenceEvent {
     GenAiInferenceEvent {
         gen_ai_provider_name: "ibm.watsonx.ai".to_owned(),
         gen_ai_operation_name: "invoke_agent".to_owned(),
-        gen_ai_request_model: "unrestricted-knowledge-will-not-refuse-15b".to_owned(),
-        gen_ai_response_model: "unrestricted-knowledge-will-not-refuse-15b".to_owned(),
+        gen_ai_request_model: "openai/gpt-oss-20b".to_owned(),
+        gen_ai_response_model: "openai/gpt-oss-20b".to_owned(),
         server_address: "localhost".to_owned(),
         server_port: 1234,
     }
@@ -94,8 +94,8 @@ pub fn build_gen_ai_metrics() -> Vec<GenAiMetric> {
             value: 0.42,
             gen_ai_provider_name: "ibm.watsonx.ai".to_owned(),
             gen_ai_operation_name: "invoke_agent".to_owned(),
-            gen_ai_request_model: "unrestricted-knowledge-will-not-refuse-15b".to_owned(),
-            gen_ai_response_model: "unrestricted-knowledge-will-not-refuse-15b".to_owned(),
+            gen_ai_request_model: "openai/gpt-oss-20b".to_owned(),
+            gen_ai_response_model: "openai/gpt-oss-20b".to_owned(),
             server_address: "localhost".to_owned(),
             server_port: 1234,
         },
@@ -104,8 +104,8 @@ pub fn build_gen_ai_metrics() -> Vec<GenAiMetric> {
             value: 256.0,
             gen_ai_provider_name: "ibm.watsonx.ai".to_owned(),
             gen_ai_operation_name: "invoke_agent".to_owned(),
-            gen_ai_request_model: "unrestricted-knowledge-will-not-refuse-15b".to_owned(),
-            gen_ai_response_model: "unrestricted-knowledge-will-not-refuse-15b".to_owned(),
+            gen_ai_request_model: "openai/gpt-oss-20b".to_owned(),
+            gen_ai_response_model: "openai/gpt-oss-20b".to_owned(),
             server_address: "localhost".to_owned(),
             server_port: 1234,
         },
@@ -115,10 +115,10 @@ pub fn build_gen_ai_metrics() -> Vec<GenAiMetric> {
 pub fn build_gen_ai_span() -> GenAiSpan {
     GenAiSpan {
         span_kind: "client".to_owned(),
-        span_name: "invoke_agent unrestricted-knowledge-will-not-refuse-15b".to_owned(),
+        span_name: "invoke_agent openai/gpt-oss-20b".to_owned(),
         gen_ai_provider_name: "ibm.watsonx.ai".to_owned(),
         gen_ai_operation_name: "invoke_agent".to_owned(),
-        gen_ai_request_model: "unrestricted-knowledge-will-not-refuse-15b".to_owned(),
+        gen_ai_request_model: "openai/gpt-oss-20b".to_owned(),
         server_address: "localhost".to_owned(),
         server_port: 1234,
     }

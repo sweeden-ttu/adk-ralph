@@ -1,5 +1,5 @@
 # CS5374 LangGraph Project - Software Verification and Validation
-# Trustworthy AI Legal and Governmental Content Validator
+# Trustworthy AI Local Candidate Validation and Dossier Research
 
 **Project Proposal**  
 CS5374 Software Verification and Validation | Spring 2026  
@@ -9,7 +9,7 @@ Scope: Trustworthy AI
 
 ## Project Title
 
-Trustworthy AI Legal and Governmental Content Validator: Verification of Legal News Sources, Officials, Laws, Court Documents, and Templates
+Trustworthy AI Local Candidate Validation and Dossier Research: Verification of Candidate Identity, Office Eligibility, Platform Claims, Public Records, and Source Provenance
 
 ---
 
@@ -21,35 +21,35 @@ Scott Weeden, sweeden@ttu.edu (Distance Graduate Student)
 
 ## Introduction
 
-Large language models and retrieval-augmented generation (RAG) systems have become powerful tools for answering questions about legal and governmental matters, yet they frequently hallucinate or return outdated information. When these systems invent judge names, cite non-existent laws, fabricate election details, or surface unverified court documents, the consequences can be serious: litigants may receive incorrect legal advice, public officials may be misrepresented, and invalid ordinances or statutes may be cited as binding authority. This project addresses that risk by building a Trustworthy AI validation pipeline that verifies legal and governmental content against authoritative sources before any AI system presents it to users. The overarching purpose is to ensure that information about legal news, judges, elected officials, elections, laws, court documents, and legal templates is grounded in verifiable data and that every output includes clear provenance.
+Large language models and retrieval-augmented generation (RAG) systems have become powerful tools for civic information, but they frequently hallucinate or return stale claims when asked about local candidates. When these systems invent candidate biographies, misstate filing status, fabricate endorsements, or present unsourced allegations as facts, the consequences can be serious: voters may be misled, campaigns may be misrepresented, and downstream analysis can amplify misinformation. This project addresses that risk by building a Trustworthy AI validation pipeline focused on local candidate dossier research, where every candidate claim is checked against authoritative or explicitly attributed sources before any AI system presents it to users. The overarching purpose is to ensure that candidate identity, office details, campaign platform statements, public-record references, and comparative summaries are grounded in verifiable evidence with clear provenance.
 
 ---
 
 ## Summary
 
-The proposed system will use LangChain and LangGraph to construct validator agents that ingest, parse, and verify structured content at each stage of the pipeline. For legal news sources, the system will check URLs against domain trust lists and integrate with fact-check and media bias services such as NewsGuard and AllSides. Judge names will be validated against federal and state court rosters maintained by the U.S. Courts and state judicial directories. Elected officials and their terms will be verified using official government APIs and Secretary of State election board data, supplemented by curated sources such as Ballotpedia where source provenance is explicitly checked. Election details and opponents will be grounded in certified filings and results from state election boards and the Federal Election Commission. City, county, and state laws and ordinances will be verified against municipal code repositories such as eCode360 and state legislature databases. Court documents, including filings, opinions, and dockets, will be validated through PACER, the CourtListener API, and state court e-filing systems. Legal document templates will be checked against official court form registries and verified via checksum validation. The pipeline will enforce schema validation and source grounding at every stage, and only content that passes verification will be indexed and made available to downstream AI systems. All outputs will carry provenance metadata indicating the source, date, and verification status, so that users and systems can assess the trustworthiness of the information they receive.
+The proposed system will use LangChain and LangGraph to construct validation and research agents that ingest, parse, and verify structured local-election content at each stage of the pipeline. Candidate identity and office eligibility will be validated against official filing portals, election authority records, and municipality or county election pages. Biographical and platform claims will be validated against campaign websites, candidate social channels, debate transcripts, interviews, and official documents, with explicit source attribution and claim-level confidence scoring. Endorsements, fundraising, and legal/public-record claims will be grounded in authoritative registries and public records where available, while non-authoritative claims will be marked as unverified rather than silently accepted. The dossier pipeline will enforce schema validation, source grounding, and conflict detection at every stage, and only evidence-backed candidate content will be indexed for downstream AI systems. All outputs will include provenance metadata (source URL, retrieval date, evidence type, and verification status) so users can inspect exactly why a candidate statement is considered verified, disputed, or unknown.
 
 ---
 
 ## Hypothesis
 
-We hypothesize that a pipeline that verifies legal and governmental content against authoritative databases before indexing or retrieval will significantly reduce hallucination rates and citation errors in LLM-generated outputs, and that the reduction will be measurable using precision, recall, and hallucination rate metrics on a curated legal citation test set. Furthermore, we hypothesize that validator agents built with LangGraph (with explicit pass/fail routing) will outperform post-hoc verification approaches because verification failures can trigger retries or human escalation before outputs are surfaced to users.
+We hypothesize that a pipeline that verifies local candidate dossier content against authoritative and explicitly attributed sources before indexing or retrieval will significantly reduce hallucination rates, attribution errors, and unsupported claims in LLM-generated outputs, and that the reduction will be measurable using precision, recall, and unsupported-claim rate metrics on a curated local-election dossier test set. Furthermore, we hypothesize that validator agents built with LangGraph (with explicit pass/fail routing and claim-level provenance) will outperform post-hoc verification approaches because verification failures can trigger retries, source expansion, or human escalation before outputs are surfaced to users.
 
 ---
 
 ## Experiments
 
-### Experiment 1: Baseline Hallucination Rate
+### Experiment 1: Baseline Candidate Dossier Hallucination Rate
 
-Establish a baseline hallucination rate for a general-purpose LLM (e.g., GPT-4 or Llama) on legal citation tasks without verification. Use a held-out set of legal questions with ground-truth citations (drawn from CourtListener or manually curated). Measure the proportion of generated citations that do not exist, are misattributed, or have incorrect holdings.
+Establish a baseline hallucination rate for a general-purpose LLM (e.g., GPT-4 or Llama) on local candidate dossier tasks without verification. Use a held-out set of candidate questions with ground-truth facts (identity, office, filing status, platform claims, and attribution requirements) drawn from local election authority data and manually curated evidence packets. Measure the proportion of generated claims that are unsupported, misattributed, or contradicted by source evidence.
 
-### Experiment 2: Verification Pipeline Effectiveness
+### Experiment 2: Candidate Validation Pipeline Effectiveness
 
-Implement the validator pipeline for court document citations using the CourtListener API as the authoritative source. Run the same legal citation tasks through an LLM, then pass outputs through the validator. Measure: (a) precision (fraction of surfaced citations that are verified correct), (b) recall (fraction of correct citations that pass verification), and (c) hallucination rate (fraction of outputs containing unverified citations that would have been surfaced without the pipeline).
+Implement the validator pipeline for candidate dossier claims using official local election records and curated campaign/public-record sources as authoritative evidence. Run the same dossier tasks through an LLM, then pass outputs through the validator. Measure: (a) precision (fraction of surfaced claims that are verified correct), (b) recall (fraction of correct claims that pass verification), and (c) unsupported-claim rate (fraction of outputs containing unverified claims that would have been surfaced without the pipeline).
 
-### Experiment 3: Validator Node vs. Post-Hoc Verification
+### Experiment 3: Validator Nodes vs. Post-Hoc Verification
 
-Compare two architectures: (A) LangGraph with validator nodes that reject and retry on failure, and (B) a simple RAG pipeline with post-hoc verification that filters outputs. Measure end-to-end accuracy and latency. We expect (A) to achieve higher accuracy at the cost of additional retries.
+Compare two architectures: (A) LangGraph with claim-level validator nodes that reject, retry, or request additional evidence on failure, and (B) a simple RAG pipeline with post-hoc verification that filters final outputs. Measure end-to-end factual accuracy, attribution quality, and latency. We expect (A) to achieve higher trustworthiness at the cost of additional retries.
 
 ### Experiment 4: Security Red-Team Evaluation
 
@@ -61,9 +61,9 @@ Apply GARAK or similar red-team frameworks to the validator pipeline. Test for p
 
 Based on prior research (see References), we expect:
 
-- **Baseline hallucination rate**: 58–88% for general-purpose LLMs on legal citation tasks (consistent with Stanford Law findings).
-- **Post-verification precision**: Target 95%+ for citations that pass the validator (i.e., few false positives where invalid citations slip through).
-- **Recall**: Expect some loss (e.g., 80–90%) due to strict verification; we will report the precision–recall trade-off.
+- **Baseline hallucination rate**: High unsupported-claim rates for unverified local candidate summaries.
+- **Post-verification precision**: Target 95%+ for claims that pass validation (i.e., few false positives where unsupported claims slip through).
+- **Recall**: Expect some loss (e.g., 80–90%) due to strict verification; we will report the precision-recall trade-off.
 - **Security**: Red-team evaluation will identify at least 1–2 prompt injection vectors; we will document mitigations (input sanitization, output schema enforcement, sandboxing).
 
 Results will be reported in a structured format (tables, confusion matrices) and compared against published baselines from legal AI hallucination studies.
@@ -94,13 +94,13 @@ Results will be reported in a structured format (tables, confusion matrices) and
 ### First Round
 
 1. Design document and threat model for the validation pipeline (prompt injection, data poisoning, source spoofing).
-2. Implemented validator modules for: (1) legal news source verification (URL, domain trust, fact-check API); (2) judge name verification against federal/state court rosters; (3) elected official verification against official government APIs or scraped registries.
+2. Implemented validator modules for: (1) source verification (URL, domain trust, provenance checks); (2) candidate identity and office-filing verification against local election authority records; (3) candidate dossier claim verification against campaign and public-record sources.
 3. LangGraph prototype with validator nodes that route outputs to pass/fail based on verification checks.
 4. Unit tests and integration tests for each validator; documented test coverage for Trustworthy AI criteria.
 
 ### Final / Second Round
 
-1. Full validator suite: legal news, judges, elected officials, election details and opponents, city/county/state laws, court documents, and templates.
+1. Full validator suite: candidate identity, filing status, office eligibility, platform claims, endorsements, public-record references, and dossier provenance.
 2. Integration with at least one authoritative source per content type.
 3. End-to-end RAG pipeline with validation gates; only verified content is retrievable.
 4. Security review report (red-team results for prompt injection, data exfiltration, tool abuse).
@@ -112,13 +112,12 @@ Results will be reported in a structured format (tables, confusion matrices) and
 
 | Content Type | Verification Strategy | Example Sources |
 |--------------|----------------------|-----------------|
-| Legal news sources | Domain trust list, fact-check APIs, media bias ratings | NewsGuard, AllSides |
-| Judge names | Federal/state court rosters, judicial directories | U.S. Courts, state court websites |
-| Elected officials | Official government APIs, election board data | State SOS, Ballotpedia (with source checks) |
-| Election details & opponents | Certified filings, results | State election boards, FEC |
-| City/county/state laws | Municipal code repositories, state statute databases | eCode360, state legislature sites |
-| Court documents | PACER, CourtListener, state court e-filing | PACER, CourtListener API |
-| Templates | Verified form registry, checksum validation | Official court form repositories |
+| Candidate identity | Name matching and disambiguation against filing rosters | County election office, city secretary |
+| Filing status & office | Certified filing records and election calendars | Local election authority portals |
+| Candidate platform claims | Claim-level attribution to primary sources | Campaign site, interviews, debate transcripts |
+| Endorsements & affiliations | Cross-source confirmation and date checks | Endorser site, campaign disclosures |
+| Public-record claims | Verification against official public documents | City council records, county records, court/public dockets |
+| Comparative dossier notes | Evidence-backed synthesis with provenance and confidence | Verified source bundle from pipeline |
 
 ---
 
@@ -166,6 +165,7 @@ Results will be reported in a structured format (tables, confusion matrices) and
 
 - **Frameworks:** [LangChain](https://langchain.com), [LangGraph](https://langchain-ai.github.io/langgraph), [LangSmith](https://smith.langchain.com), [GARAK](https://github.com/NVIDIA/garak)
 - **Data:** [NewsGuard](https://www.newsguardtech.com), [CourtListener API](https://www.courtlistener.com/api), [PACER](https://www.pacer.gov), [FEC](https://www.fec.gov)
+- **Think Tank Import (AllSides CSE, Texas left facet):** `https://cse.google.com/cse/element/v1?rsz=filtered_cse&num=10&hl=en&source=gcsc&cselibv=b33cba5881f68fbf&cx=000124080514596640066%3Adfqceor8qje&q=Texas+more%3Aleft&safe=active&cse_tok=AEXjvhLV64nHZzPYyWsRpmDJisjh%3A1776283520480&sort=&exp=cc&callback=google.search.cse.api11241&rurl=https%3A%2F%2Fwww.allsides.com%2Ftags%2Ftexas`
 
 ## Project Structure
 

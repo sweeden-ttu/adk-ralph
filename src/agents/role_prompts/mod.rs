@@ -8,10 +8,7 @@ pub mod documenter;
 pub mod optimizer;
 pub mod process;
 pub mod scaffolder;
-pub mod storytelling_lawyer;
 pub mod test_engineer;
-
-pub use storytelling_lawyer::STORYTELLING_LAWYER_PROMPT;
 
 use assets_manager_data_analyst::ASSETS_MANAGER_DATA_ANALYST_PROMPT;
 use documenter::DOCUMENTER_PROMPT;

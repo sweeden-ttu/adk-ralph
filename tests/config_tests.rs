@@ -8,7 +8,8 @@ use adk_ralph::{
 #[test]
 fn test_model_config_defaults() {
     let config = ModelConfig::default();
-    assert_eq!(config.provider, "gemini");
+    assert_eq!(config.provider, "lmstudio");
+    assert_eq!(config.model_name, "openai/gpt-oss-20b");
     assert!(!config.thinking_enabled);
     assert_eq!(config.max_tokens, 4096);
 }
@@ -54,12 +55,12 @@ fn test_model_config_builder_pattern() {
 fn test_agent_model_config_defaults() {
     let config = AgentModelConfig::default();
 
-    // Local-first defaults are Ollama + granite4:3b for all built-in agents.
-    assert_eq!(config.prd_model.provider, "ollama");
-    assert_eq!(config.prd_model.model_name, "granite4:3b");
-    assert_eq!(config.architect_model.provider, "ollama");
-    assert_eq!(config.ralph_model.provider, "ollama");
-    assert_eq!(config.orchestrator_model.provider, "ollama");
+    // Local-first defaults are LM Studio + openai/gpt-oss-20b for all built-in agents.
+    assert_eq!(config.prd_model.provider, "lmstudio");
+    assert_eq!(config.prd_model.model_name, "openai/gpt-oss-20b");
+    assert_eq!(config.architect_model.provider, "lmstudio");
+    assert_eq!(config.ralph_model.provider, "lmstudio");
+    assert_eq!(config.orchestrator_model.provider, "lmstudio");
 }
 
 #[test]
@@ -116,7 +117,7 @@ fn test_telemetry_otlp_endpoint_validation() {
 fn test_ralph_config_defaults() {
     let config = RalphConfig::default();
 
-    assert_eq!(config.max_iterations, 50);
+    assert_eq!(config.max_iterations, 200);
     assert_eq!(config.prd_path, "prd.md");
     assert_eq!(config.design_path, "design.md");
     assert_eq!(config.tasks_path, "tasks.json");

@@ -16,9 +16,17 @@ use adk_ralph::{
     AgentEmbeddingStore, AssetsManagerDataAnalystAgent, DebugLevel, InteractiveRepl, PipelinePhase,
     RalphConfig, RalphOrchestrator, RalphOutput, Result, TelemetryConfig,
 };
+use adk_rust::agent::LlmAgentBuilder;
+use adk_rust::runner::{Runner, RunnerConfig};
+use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
+use adk_rust::{Content, Part};
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
-use std::path::PathBuf;
+use futures::StreamExt;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tracing::info;
 
 /// Ralph - Multi-Agent Autonomous Development System
@@ -134,6 +142,12 @@ enum Commands {
             default_value = "/Users/sweeden/projects/ll/_data/asset_library.json"
         )]
         library_path: String,
+    },
+    /// Summarize files and print a hierarchical directory tree
+    Summarize {
+        /// File paths to summarize
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
     },
 }
 
@@ -472,6 +486,299 @@ async fn run_interactive_chat(config: RalphConfig, resume: bool, auto_approve: b
     Ok(())
 }
 
+#[derive(Debug, Default)]
+struct TreeNode {
+    dirs: BTreeMap<String, TreeNode>,
+    files: BTreeMap<String, String>,
+}
+
+impl TreeNode {
+    fn insert(&mut self, relative_path: &Path, summary: String) {
+        let mut current = self;
+        let components: Vec<_> = relative_path.components().collect();
+        if components.is_empty() {
+            return;
+        }
+
+        for component in &components[..components.len().saturating_sub(1)] {
+            let name = component.as_os_str().to_string_lossy().to_string();
+            current = current.dirs.entry(name).or_default();
+        }
+
+        if let Some(last) = components.last() {
+            let filename = last.as_os_str().to_string_lossy().to_string();
+            current.files.insert(filename, summary);
+        }
+    }
+
+    fn print_root(&self) {
+        self.print_children("");
+    }
+
+    fn print_children(&self, prefix: &str) {
+        let mut entries: Vec<(bool, String)> = Vec::new();
+        entries.extend(self.dirs.keys().map(|name| (true, name.clone())));
+        entries.extend(self.files.keys().map(|name| (false, name.clone())));
+
+        let total = entries.len();
+        for (idx, (is_dir, name)) in entries.into_iter().enumerate() {
+            let is_last = idx + 1 == total;
+            let branch = if is_last { "└── " } else { "├── " };
+            let child_prefix = if is_last { "    " } else { "│   " };
+
+            if is_dir {
+                println!("{}{}{}/", prefix, branch, name.blue().bold());
+                if let Some(child) = self.dirs.get(&name) {
+                    child.print_children(&format!("{}{}", prefix, child_prefix));
+                }
+            } else if let Some(summary) = self.files.get(&name) {
+                println!("{}{}{} — {}", prefix, branch, name.green(), summary);
+            }
+        }
+    }
+}
+
+async fn summarize_file_with_llm(config: &RalphConfig, file_path: &Path, content: &str) -> Result<String> {
+    let llm = adk_ralph::models::create_llm_from_config(&config.agents.orchestrator_model).await?;
+    let session_service: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let session_id = format!("file-summary-{}", uuid::Uuid::new_v4());
+    session_service
+        .create(CreateRequest {
+            app_name: "ralph-file-summarizer".to_string(),
+            user_id: "user".to_string(),
+            session_id: Some(session_id.clone()),
+            state: HashMap::new(),
+        })
+        .await
+        .map_err(|e| adk_ralph::RalphError::Agent {
+            agent: "summarizer".to_string(),
+            message: format!("Failed to create summarizer session: {}", e),
+        })?;
+
+    let agent = LlmAgentBuilder::new("file-summarizer")
+        .description("Summarizes source files in one sentence")
+        .model(llm)
+        .instruction(
+            "You summarize code and text files. Return exactly one clear sentence that explains what the file does. Do not include bullets, labels, markdown, or surrounding quotes.",
+        )
+        .build()
+        .map_err(|e| adk_ralph::RalphError::Agent {
+            agent: "summarizer".to_string(),
+            message: e.to_string(),
+        })?;
+
+    let runner = Runner::new(RunnerConfig {
+        app_name: "ralph-file-summarizer".to_string(),
+        agent: Arc::new(agent),
+        session_service,
+        artifact_service: None,
+        memory_service: None,
+        plugin_manager: None,
+        compaction_config: None,
+        run_config: None,
+    })
+    .map_err(|e| adk_ralph::RalphError::Agent {
+        agent: "summarizer".to_string(),
+        message: e.to_string(),
+    })?;
+
+    let truncated_content = build_compact_excerpt(content, 3_500);
+    let prompt = format!(
+        "File path: {}\n\nFile contents:\n{}\n\nReturn one sentence only.",
+        file_path.display(),
+        truncated_content
+    );
+
+    let user_content = Content {
+        role: "user".to_string(),
+        parts: vec![Part::Text { text: prompt }],
+    };
+
+    let mut stream = runner
+        .run("user".to_string(), session_id, user_content)
+        .await
+        .map_err(|e| adk_ralph::RalphError::Agent {
+            agent: "summarizer".to_string(),
+            message: e.to_string(),
+        })?;
+
+    let mut response = String::new();
+    while let Some(event_result) = stream.next().await {
+        let event = event_result.map_err(|e| adk_ralph::RalphError::Agent {
+            agent: "summarizer".to_string(),
+            message: e.to_string(),
+        })?;
+        if let Some(content) = &event.llm_response.content {
+            for part in &content.parts {
+                if let Part::Text { text } = part {
+                    response.push_str(text);
+                }
+            }
+        }
+    }
+
+    let normalized = response
+        .trim()
+        .replace('\n', " ")
+        .trim_matches('"')
+        .to_string();
+    Ok(normalized)
+}
+
+fn build_compact_excerpt(content: &str, max_chars: usize) -> String {
+    let total_chars = content.chars().count();
+    if total_chars <= max_chars {
+        return content.to_string();
+    }
+
+    let head_chars = max_chars / 2;
+    let tail_chars = max_chars - head_chars;
+    let head: String = content.chars().take(head_chars).collect();
+    let tail: String = content
+        .chars()
+        .rev()
+        .take(tail_chars)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+
+    format!(
+        "{}\n\n[... content omitted for length ...]\n\n{}",
+        head, tail
+    )
+}
+
+fn fallback_file_summary(path: &Path, content: &str) -> String {
+    let filename = path.file_name().and_then(|s| s.to_str()).unwrap_or("file");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("txt") {
+        format!("{} is a documentation file that outlines project information and usage details.", filename)
+    } else if ext.eq_ignore_ascii_case("rs") {
+        format!("{} is a Rust source file that defines part of the application logic.", filename)
+    } else if ext.eq_ignore_ascii_case("json") {
+        format!("{} is a JSON data file used by the project pipeline.", filename)
+    } else if content.lines().count() < 5 {
+        format!("{} is a small file used by the project.", filename)
+    } else {
+        format!("{} is a project file whose contents are used by the workflow.", filename)
+    }
+}
+
+fn collect_files_recursively(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+
+    while let Some(current) = stack.pop() {
+        let entries = match fs::read_dir(&current) {
+            Ok(entries) => entries,
+            Err(err) => {
+                eprintln!(
+                    "{} {} ({})",
+                    "Unreadable directory:".yellow(),
+                    current.display(),
+                    err
+                );
+                continue;
+            }
+        };
+
+        for entry_result in entries {
+            let entry = match entry_result {
+                Ok(entry) => entry,
+                Err(err) => {
+                    eprintln!("{} {} ({})", "Unreadable entry:".yellow(), current.display(), err);
+                    continue;
+                }
+            };
+
+            let path = entry.path();
+            let file_type = match entry.file_type() {
+                Ok(ft) => ft,
+                Err(err) => {
+                    eprintln!("{} {} ({})", "Unreadable type:".yellow(), path.display(), err);
+                    continue;
+                }
+            };
+
+            if file_type.is_dir() {
+                stack.push(path);
+            } else if file_type.is_file() {
+                files.push(path);
+            }
+        }
+    }
+
+    files.sort();
+    files
+}
+
+async fn run_file_summarizer(config: RalphConfig, files: &[PathBuf]) -> Result<()> {
+    let cwd = std::env::current_dir().map_err(|e| adk_ralph::RalphError::Configuration(e.to_string()))?;
+    let mut tree = TreeNode::default();
+    let mut seen = BTreeSet::new();
+
+    for input_path in files {
+        let path = if input_path.is_absolute() {
+            input_path.clone()
+        } else {
+            cwd.join(input_path)
+        };
+
+        if !path.exists() {
+            eprintln!("{} {} (skipped)", "Missing file:".yellow(), path.display());
+            continue;
+        }
+        let expanded_paths = if path.is_dir() {
+            collect_files_recursively(&path)
+        } else {
+            vec![path]
+        };
+
+        for file_path in expanded_paths {
+            if !seen.insert(file_path.clone()) {
+                continue;
+            }
+
+            let content = match fs::read_to_string(&file_path) {
+                Ok(text) => text,
+                Err(err) => {
+                    eprintln!(
+                        "{} {} ({})",
+                        "Unreadable file:".yellow(),
+                        file_path.display(),
+                        err
+                    );
+                    continue;
+                }
+            };
+
+            println!("{} {}", "Summarizing".cyan().bold(), file_path.display());
+            let summary = match summarize_file_with_llm(&config, &file_path, &content).await {
+                Ok(s) if !s.trim().is_empty() => s,
+                Ok(_) => fallback_file_summary(&file_path, &content),
+                Err(err) => {
+                    eprintln!(
+                        "{} {} (falling back to local heuristic summary)",
+                        "LLM summarization failed:".yellow(),
+                        err
+                    );
+                    fallback_file_summary(&file_path, &content)
+                }
+            };
+            let relative = file_path
+                .strip_prefix(&cwd)
+                .map_or_else(|_| file_path.as_path(), |p| p);
+            tree.insert(relative, summary);
+        }
+    }
+
+    println!();
+    println!("{}", "File Summary Tree".green().bold());
+    tree.print_root();
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     // Load .env file from current directory
@@ -631,6 +938,14 @@ async fn main() -> Result<()> {
             run_iterate_pipeline(config, &prompt_str, rounds, &library_path).await?;
         }
 
+        Some(Commands::Summarize { files }) => {
+            if files.is_empty() {
+                eprintln!("{}", "Error: At least one file path is required".red());
+                std::process::exit(1);
+            }
+            run_file_summarizer(config, &files).await?;
+        }
+
         None => {
             // No subcommand - use prompt directly
             let prompt_str = cli.prompt.join(" ");
@@ -646,6 +961,7 @@ async fn main() -> Result<()> {
                 eprintln!("  ralph resume [--phase] Resume from a specific phase");
                 eprintln!("  ralph parallel-update  Run all agents in parallel mode");
                 eprintln!("  ralph iterate          Run iterative peer-review rounds");
+                eprintln!("  ralph summarize <...>  Summarize files as a tree");
                 eprintln!("  ralph chat             Start interactive chat mode");
                 eprintln!("  ralph status           Show current status");
                 eprintln!("  ralph config           Validate configuration");

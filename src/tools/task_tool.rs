@@ -175,6 +175,10 @@ impl TaskTool {
                 // Check if all tasks are complete or if there are blocked tasks
                 let stats = list.get_stats();
                 let all_complete = list.is_complete();
+                let in_progress_task = list
+                    .tasks
+                    .iter()
+                    .find(|t| matches!(t.status, TaskStatus::InProgress));
 
                 if all_complete {
                     Ok(json!({
@@ -190,6 +194,17 @@ impl TaskTool {
                         "all_complete": false,
                         "blocked_count": stats.blocked,
                         "message": format!("{} tasks are blocked. Check dependencies.", stats.blocked)
+                    }))
+                } else if let Some(task) = in_progress_task {
+                    // Recovery path: if a prior run left a task in_progress, resume it
+                    // instead of stalling on unmet dependencies.
+                    Ok(json!({
+                        "success": true,
+                        "has_next": true,
+                        "task": task_detail(task),
+                        "status_updated": false,
+                        "resumed_in_progress": true,
+                        "message": format!("Resuming in-progress task {}", task.id)
                     }))
                 } else {
                     // Tasks exist but none are selectable (dependency issues)
