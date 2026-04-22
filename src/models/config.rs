@@ -29,6 +29,14 @@ pub const DEFAULT_OLLAMA_BASE_URL: &str = "http://localhost:11434";
 /// Default Ollama listen port when building a URL from [`DEFAULT_OLLAMA_HOST`] only.
 pub const DEFAULT_OLLAMA_PORT: u16 = 11434;
 
+fn default_ollama_host() -> String {
+    DEFAULT_OLLAMA_HOST.to_string()
+}
+
+fn default_ollama_base_url() -> String {
+    DEFAULT_OLLAMA_BASE_URL.to_string()
+}
+
 /// Resolves the Ollama HTTP API base URL: full `base_url` when present and non-empty after trim,
 /// otherwise `http://{host}:{DEFAULT_OLLAMA_PORT}`.
 pub(crate) fn resolve_ollama_server_url(host: &str, base_url: Option<&str>) -> String {
@@ -1105,6 +1113,28 @@ mod tests {
         assert_eq!(config.prd_model.provider, "gemini");
         assert_eq!(config.architect_model.provider, "gemini");
         assert_eq!(config.ralph_model.provider, "gemini");
+    }
+
+    #[test]
+    fn test_agent_model_config_serde_defaults_for_ollama_fields() {
+        let json = r#"{
+            "prd_model": {
+                "provider": "gemini",
+                "model_name": "gemini-2.5-flash"
+            },
+            "architect_model": {
+                "provider": "gemini",
+                "model_name": "gemini-2.5-flash"
+            },
+            "ralph_model": {
+                "provider": "gemini",
+                "model_name": "gemini-2.5-flash"
+            }
+        }"#;
+
+        let config: AgentModelConfig = serde_json::from_str(json).expect("valid json");
+        assert_eq!(config.ollama_host, DEFAULT_OLLAMA_HOST);
+        assert_eq!(config.ollama_base_url, DEFAULT_OLLAMA_BASE_URL);
     }
 
     #[test]
