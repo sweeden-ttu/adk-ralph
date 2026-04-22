@@ -29,6 +29,14 @@ pub const DEFAULT_OLLAMA_BASE_URL: &str = "http://localhost:11434";
 /// Default Ollama listen port when building a URL from [`DEFAULT_OLLAMA_HOST`] only.
 pub const DEFAULT_OLLAMA_PORT: u16 = 11434;
 
+fn default_ollama_host() -> String {
+    DEFAULT_OLLAMA_HOST.to_string()
+}
+
+fn default_ollama_base_url() -> String {
+    DEFAULT_OLLAMA_BASE_URL.to_string()
+}
+
 /// Resolves the Ollama HTTP API base URL: full `base_url` when present and non-empty after trim,
 /// otherwise `http://{host}:{DEFAULT_OLLAMA_PORT}`.
 pub(crate) fn resolve_ollama_server_url(host: &str, base_url: Option<&str>) -> String {
